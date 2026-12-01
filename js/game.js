@@ -1,0 +1,1124 @@
+// ============================================================
+// LorenMine — boucle de jeu, modes Survival / Creative, minage, combat,
+// marchand, quêtes, jour/nuit, météo, sauvegarde automatique.
+// ============================================================
+'use strict';
+
+LM.game = {
+    mode: 'survival',
+    settings: null,
+    touchMode: false,
+    started: false,
+    dead: false,
+    pauseRequested: false,
+
+    // ---- État de la partie ----
+    coins: 0, health: 20, healthLevel: 0, backpack: 0, pickaxe: 0,
+    inv: {}, weapons: {}, weapon: null, ammo: 0, selected: null,
+    questIndex: 0, questProgress: 0,
+    stats: null,
+    dayTime: LM.CFG.START_TIME, cycleAuto: true, weather: 'clear', weatherTimer: 90,
+    nightCount: 0, wasNight: false, lastHome: -1e9,
+    attackCd: 0, damageCd: 0, sinceDamage: 99, regenTimer: 0,
+    mining: { key: null, progress: 0, soundT: 0 },
+    _msgCooldown: {},
+    _saveTimer: 0, _worldDirty: false, _worldSaveTimer: 0,
+    _minimapT: 0, _lightsT: 0, _fpsFrames: 0, _fpsT: 0, _questT: 0,
+    _target: null,
+    time: 0,
+
+    // =========================================================
+    // DÉMARRAGE
+    // =========================================================
+    async boot() {
+        const fill = document.getElementById('load-fill');
+        const progress = (p) => { fill.style.width = Math.round(p * 100) + '%'; return new Promise(r => requestAnimationFrame(() => r())); };
+        await progress(0.1);
+        LM.i18n.set('en');
+        await LM.platform.init();
+        LM.platform.loadingStart();
+        this.settings = LM.save.loadSettings();
+        LM.i18n.set(LM.i18n.detect(this.settings.lang, LM.platform.locale));
+        await progress(0.35);
+
+        if (!this._initRenderer()) return;
+        LM.tex.build();
+        LM.audio.init();
+        LM.ui.init();
+        LM.entities.init(this.scene);
+        LM.player.init();
+        LM.input.init(this.renderer.domElement);
+        this._bindInput();
+        this._bindButtons();
+        LM.platform.onAdStart = () => { LM.audio.setMuted(true); LM.input.releaseAll(); };
+        LM.platform.onAdEnd = () => { LM.audio.setMuted(false); };
+        this.setTouchMode(LM.platform.isTouch);
+        await progress(0.6);
+
+        this.startMode(this.settings.mode);
+        this.applySettings();
+        await progress(1);
+
+        document.body.classList.remove('is-loading');
+        document.getElementById('screen-loading').classList.add('hidden');
+        LM.platform.loadingStop();
+        this.started = true;
+        if (LM.save.migratedNow) setTimeout(() => LM.ui.toast(LM.t('msg.migrated'), 'gold'), 800);
+
+        window.addEventListener('resize', () => this._onResize());
+        window.addEventListener('pagehide', () => this.saveAll());
+        document.addEventListener('visibilitychange', () => { if (document.hidden) this.saveAll(); });
+        this.clock = new THREE.Clock();
+        this._loop();
+    },
+
+    _initRenderer() {
+        try {
+            const test = document.createElement('canvas');
+            if (!(test.getContext('webgl2') || test.getContext('webgl'))) throw new Error('no webgl');
+            this.renderer = new THREE.WebGLRenderer({ antialias: !LM.platform.isTouch, powerPreference: 'high-performance' });
+        } catch (e) {
+            document.getElementById('screen-loading').classList.add('hidden');
+            document.getElementById('screen-error').classList.add('open');
+            return false;
+        }
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.domElement.id = 'game-canvas';
+        document.body.insertBefore(this.renderer.domElement, document.body.firstChild);
+        this.scene = new THREE.Scene();
+        this.scene.background = new THREE.Color(0x87CEEB);
+        this.scene.fog = new THREE.Fog(0x87CEEB, 40, 96);
+        this.camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 400);
+        this.camera.rotation.order = 'YXZ';
+        // Lumières
+        this.ambient = new THREE.AmbientLight(0xc0c0d8, 0.35);
+        this.hemi = new THREE.HemisphereLight(0xffffff, 0x445566, 0.5);
+        this.sun = new THREE.DirectionalLight(0xffffff, 0.9);
+        this.scene.add(this.ambient, this.hemi, this.sun, this.sun.target);
+        // Lumières des torches : nombre fixe (évite les recompilations de shaders)
+        this.torchLights = [];
+        for (let i = 0; i < LM.CFG.MAX_TORCH_LIGHTS; i++) {
+            const l = new THREE.PointLight(0xffaa44, 0, 10, 1.6);
+            this.scene.add(l);
+            this.torchLights.push(l);
+        }
+        // Contour du bloc visé
+        const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004));
+        this.highlight = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55 }));
+        this.highlight.visible = false;
+        this.scene.add(this.highlight);
+        // Pluie
+        const count = LM.platform.isTouch ? 350 : 800;
+        const pos = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) { pos[i * 3] = (Math.random() - 0.5) * 50; pos[i * 3 + 1] = Math.random() * 30; pos[i * 3 + 2] = (Math.random() - 0.5) * 50; }
+        const rg = new THREE.BufferGeometry();
+        rg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        this.rain = new THREE.Points(rg, new THREE.PointsMaterial({ color: 0xaaddff, size: 0.12, transparent: true, opacity: 0.6, depthWrite: false }));
+        this.rain.visible = false;
+        this.scene.add(this.rain);
+        return true;
+    },
+
+    _onResize() {
+        this.camera.aspect = window.innerWidth / window.innerHeight;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+    },
+
+    // =========================================================
+    // MODES
+    // =========================================================
+    startMode(mode, fresh) {
+        if (this.started) this.saveAll();
+        LM.platform.gameplayStop();
+        LM.world.clear();
+        LM.entities.clear();
+        this.mode = mode;
+        this.settings.mode = mode;
+        LM.save.saveSettings(this.settings);
+        document.body.classList.toggle('creative', mode === 'creative');
+        document.body.classList.toggle('survival', mode === 'survival');
+
+        const data = fresh ? null : LM.save.loadGame(mode);
+        const mods = fresh ? {} : LM.save.loadWorld(mode);
+        LM.world.renderDistance = this.settings.renderDistance;
+        LM.world.init(this.scene, mode, mods);
+        this._resetState(mode);
+        if (data) this._applySave(data);
+
+        const P = LM.player;
+        let placed = false;
+        if (data && Array.isArray(data.pos)) {
+            P.pos.set(data.pos[0], data.pos[1], data.pos[2]);
+            P.yaw = data.yaw || 0; P.pitch = data.pitch || 0;
+            placed = true;
+        } else {
+            this._spawnPoint();
+        }
+        LM.world.loadAround(P.pos.x, P.pos.z, 1);
+        if (!placed || P._collides(P.pos.x, P.pos.y, P.pos.z)) P.snapToGround();
+        P.vel.set(0, 0, 0);
+        this.dead = false;
+        this.wasNight = this.isNight();
+        this._worldDirty = false;
+
+        this.applySettings();
+        LM.ui.updateCoins(this.coins);
+        this._refreshHud();
+        this.refreshQuest();
+        LM.ui.renderHotbar();
+        this._checkQuestAuto();
+    },
+
+    _resetState(mode) {
+        const P = LM.player;
+        this.coins = 0;
+        this.healthLevel = 0;
+        this.health = LM.CFG.START_HEALTH;
+        this.backpack = 0;
+        this.pickaxe = 0;
+        this.inv = {};
+        this.weapons = { wood_sword: LM.WEAPONS.wood_sword.durability };
+        this.weapon = 'wood_sword';
+        this.ammo = 0;
+        this.selected = mode === 'creative' ? 'dirt' : null;
+        this.questIndex = 0;
+        this.questProgress = 0;
+        this.stats = { mined: 0, ores: 0, placed: 0, kills: 0, coinsEarned: 0, nights: 0, deaths: 0, playTime: 0 };
+        this.dayTime = LM.CFG.START_TIME;
+        this.cycleAuto = true;
+        this.weather = 'clear';
+        this.weatherTimer = 90 + Math.random() * 90;
+        this.nightCount = 0;
+        this.lastHome = -1e9;
+        this.sinceDamage = 99;
+        P.flying = mode === 'creative';
+        P.yaw = 0; P.pitch = 0;
+    },
+
+    _applySave(d) {
+        const num = (v, def) => (typeof v === 'number' && Number.isFinite(v) ? v : def);
+        if (this.mode === 'survival') {
+            this.coins = Math.max(0, Math.floor(num(d.coins, 0)));
+            this.healthLevel = Math.max(0, Math.min(LM.MAX_HEALTH_UPGRADES.length - 1, num(d.healthLevel, 0)));
+            this.backpack = Math.max(0, Math.min(LM.BACKPACK.length - 1, num(d.backpack, 0)));
+            this.pickaxe = Math.max(0, Math.min(LM.PICKAXES.length - 1, num(d.pickaxe, 0)));
+            this.inv = {};
+            if (d.inv) for (const k in d.inv) if (d.inv[k] > 0 && (LM.BLOCK_ID[k] || LM.ORES[k])) this.inv[k] = Math.floor(d.inv[k]);
+            this.weapons = {};
+            if (d.weapons) for (const k in d.weapons) if (LM.WEAPONS[k]) this.weapons[k] = num(d.weapons[k], LM.WEAPONS[k].durability);
+            this.weapon = d.weapon && this.weapons[d.weapon] !== undefined ? d.weapon : (Object.keys(this.weapons)[0] || null);
+            this.ammo = Math.max(0, Math.floor(num(d.ammo, 0)));
+            this.selected = d.selected && this.inv[d.selected] > 0 ? d.selected : null;
+            if (d.quest) { this.questIndex = num(d.quest.i, 0); this.questProgress = num(d.quest.p, 0); }
+            if (d.stats) Object.assign(this.stats, d.stats);
+            this.nightCount = num(d.nightCount, 0);
+            const max = this.maxHealth();
+            this.health = num(d.health, max);
+            if (this.health <= 0 || this.health > max) this.health = max;     // plus de partie à 0 PV
+        } else {
+            this.selected = d.selected && LM.BLOCK_ID[d.selected] ? d.selected : 'dirt';
+            this.weapon = d.weapon && LM.WEAPONS[d.weapon] ? d.weapon : 'wood_sword';
+            LM.player.flying = d.flying !== undefined ? !!d.flying : true;
+        }
+        this.dayTime = num(d.dayTime, LM.CFG.START_TIME) % 1;
+        this.cycleAuto = d.cycleAuto !== undefined ? !!d.cycleAuto : true;
+        this.weather = ['clear', 'rain', 'storm'].includes(d.weather) ? d.weather : 'clear';
+    },
+
+    _spawnPoint() {
+        const P = LM.player;
+        if (this.mode === 'survival' && LM.world.base) {
+            P.pos.set(0.5, LM.world.base.floor + 1, 2.5);
+            P.yaw = 0; P.pitch = -0.18;
+        } else {
+            P.pos.set(0.5, LM.world.surfaceHeight(0, 0) + 1, 0.5);
+        }
+    },
+
+    _serialize() {
+        const P = LM.player;
+        const base = { v: 1, pos: [P.pos.x, P.pos.y, P.pos.z], yaw: P.yaw, pitch: P.pitch, dayTime: this.dayTime, cycleAuto: this.cycleAuto, weather: this.weather, selected: this.selected, weapon: this.weapon };
+        if (this.mode === 'creative') return Object.assign(base, { flying: P.flying });
+        return Object.assign(base, {
+            coins: this.coins, health: this.dead ? this.maxHealth() : this.health, healthLevel: this.healthLevel,
+            backpack: this.backpack, pickaxe: this.pickaxe, inv: this.inv, weapons: this.weapons, ammo: this.ammo,
+            quest: { i: this.questIndex, p: this.questProgress }, stats: this.stats, nightCount: this.nightCount,
+        });
+    },
+
+    saveGame() { if (this.started) LM.save.saveGame(this.mode, this._serialize()); },
+    saveWorld() { if (this.started) { LM.save.saveWorld(this.mode, LM.world.exportMods()); this._worldDirty = false; } },
+    saveAll() { this.saveGame(); if (this._worldDirty) this.saveWorld(); },
+    _saveSoon() { this._saveTimer = Math.min(this._saveTimer, 1); },
+
+    // =========================================================
+    // RÉGLAGES
+    // =========================================================
+    applySettings() {
+        const s = this.settings;
+        LM.audio.setVolume(s.volume);
+        const dpr = window.devicePixelRatio || 1;
+        const ratio = s.quality === 'low' ? Math.min(dpr, 1) * 0.8 : s.quality === 'high' ? Math.min(dpr, 2) : Math.min(dpr, 1.25);
+        if (this.renderer) this.renderer.setPixelRatio(ratio);
+        LM.world.renderDistance = s.renderDistance;
+        LM.world._queueCenter = null;
+        if (this.scene) {
+            this.scene.fog.near = s.renderDistance * 0.45;
+            this.scene.fog.far = s.renderDistance;
+            this.camera.far = s.renderDistance * 1.6;
+            this.camera.updateProjectionMatrix();
+        }
+        LM.player.flySpeed = s.flySpeed;
+        const lim = { low: [5, 6], medium: [8, 10], high: [10, 14] }[s.quality] || [8, 10];
+        LM.entities.maxMonsters = lim[0];
+        LM.entities.maxAnimals = lim[1];
+        document.body.classList.toggle('show-fps', !!s.showFps);
+    },
+
+    refreshTexts() {
+        LM.ui.renderHotbar();
+        this.refreshQuest();
+        LM.ui.renderHints();
+        if (LM.ui.isOpen('panel-bag')) LM.ui.renderBag();
+        if (LM.ui.isOpen('panel-shop')) LM.ui.renderShop();
+        if (LM.ui.isOpen('panel-stats')) LM.ui.renderStats();
+        this._refreshHud();
+    },
+
+    setTouchMode(on) {
+        if (this.touchMode === on && document.body.classList.contains('touch') === on) return;
+        this.touchMode = on;
+        document.body.classList.toggle('touch', on);
+        if (on) LM.input.exitLock();
+        if (this.started) { LM.ui.renderHotbar(); LM.ui.renderHints(); }
+    },
+
+    // =========================================================
+    // ÉTAT DE PAUSE
+    // =========================================================
+    get needClick() { return !this.touchMode && !LM.input.pointerLocked && !LM.input.dragLook; },
+    get paused() {
+        return !this.started || this.dead || !!LM.ui.openPanel || LM.platform.adPlaying || document.hidden || this.needClick;
+    },
+    onPanelChange() {
+        if (!LM.ui.openPanel) {
+            this.pauseRequested = false;
+            if (!this.touchMode && !this.dead) LM.input.requestLock(false);
+        }
+    },
+    openPause() {
+        if (this.dead || !this.started) return;
+        this.pauseRequested = true;
+        LM.ui.open('panel-pause');
+        this._refreshPauseMenu();
+    },
+    resume() {
+        this.pauseRequested = false;
+        LM.ui.close();
+    },
+    _refreshPauseMenu() {
+        document.getElementById('btn-mode-survival').classList.toggle('active', this.mode === 'survival');
+        document.getElementById('btn-mode-creative').classList.toggle('active', this.mode === 'creative');
+        document.getElementById('btn-cycle').classList.toggle('active', this.cycleAuto);
+    },
+
+    // =========================================================
+    // ENTRÉES
+    // =========================================================
+    _bindInput() {
+        const I = LM.input;
+        I.on('key', (code) => this._onKey(code));
+        I.on('canvasClick', () => { if (!this.touchMode && !LM.ui.openPanel && !this.dead) I.requestLock(true); });
+        I.on('unlock', () => {
+            // Échap pendant le jeu : menu pause (et non un écran figé)
+            if (this.started && !LM.ui.openPanel && !this.dead && !this.touchMode && !LM.platform.adPlaying) this.openPause();
+        });
+        I.on('secondary', () => { if (!this.paused) this.useSecondary(); });
+        I.on('wheel', (dir) => { if (!this.paused) this.cycleItem(dir); });
+        I.on('cycleWeapon', () => { if (!this.paused) this.cycleWeapon(); });
+        I.on('bag', () => this.toggleBag());
+        I.on('fly', () => this.toggleFly());
+        I.on('shop', () => this.tryOpenShop());
+        I.on('touchUsed', () => { if (!this.touchMode) this.setTouchMode(true); });
+        I.on('mouseUsed', () => { if (this.touchMode && LM.platform.device === 'desktop') this.setTouchMode(false); });
+        document.getElementById('click-to-play').addEventListener('click', () => { if (!this.touchMode) I.requestLock(true); });
+    },
+
+    _onKey(code) {
+        const ui = LM.ui;
+        if (code === 'Escape') {
+            if (ui.isOpen('panel-pause')) this.resume();
+            else if (ui.openPanel && !ui.isOpen('screen-death')) ui.close();
+            else if (this.touchMode || LM.input.dragLook) this.openPause();
+            return;
+        }
+        if (code === 'KeyP') { if (ui.isOpen('panel-pause')) this.resume(); else if (!ui.openPanel) this.openPause(); return; }
+        if (code === 'KeyE') { this.toggleBag(); return; }
+        if (code === 'KeyB') { if (ui.isOpen('panel-shop')) ui.close(); else this.tryOpenShop(true); return; }
+        if (this.paused) return;
+        if (code === 'KeyF') this.toggleFly();
+        else if (code === 'KeyR') this.cycleWeapon();
+        else if (code === 'KeyH') this.goHome();
+        else if (code === 'KeyT') this.placeTorch();
+        else if (code.startsWith('Digit')) {
+            const n = parseInt(code.slice(5), 10);
+            const items = this.hotbarItems();
+            if (n >= 1 && n <= items.length) this.selectItem(items[n - 1]);
+        }
+        ui.hideHint();
+    },
+
+    _bindButtons() {
+        const $ = (id) => document.getElementById(id);
+        $('btn-pause').addEventListener('click', () => this.openPause());
+        $('btn-resume').addEventListener('click', () => this.resume());
+        $('btn-settings').addEventListener('click', () => { LM.ui.bindSettings(); LM.ui.open('panel-settings'); });
+        $('btn-controls').addEventListener('click', () => { LM.ui.renderControls(); LM.ui.open('panel-controls'); });
+        $('btn-stats').addEventListener('click', () => { LM.ui.renderStats(); LM.ui.open('panel-stats'); });
+        $('btn-mode-survival').addEventListener('click', () => { if (this.mode !== 'survival') { this.startMode('survival'); this._refreshPauseMenu(); LM.ui.toast(LM.t('msg.modeSurvival')); } });
+        $('btn-mode-creative').addEventListener('click', () => { if (this.mode !== 'creative') { this.startMode('creative'); this._refreshPauseMenu(); LM.ui.toast(LM.t('msg.modeCreative')); } });
+        $('btn-day').addEventListener('click', () => this.setTime(0.5));
+        $('btn-night').addEventListener('click', () => this.setTime(0.95));
+        $('btn-cycle').addEventListener('click', () => { this.cycleAuto = !this.cycleAuto; this._refreshPauseMenu(); this._saveSoon(); });
+        $('btn-weather').addEventListener('click', () => { const o = ['clear', 'rain', 'storm']; this.weather = o[(o.indexOf(this.weather) + 1) % 3]; LM.ui.toast(LM.t('weather.' + this.weather)); });
+        $('btn-reset').addEventListener('click', () => {
+            LM.ui.confirm(LM.t('pause.resetConfirm', { mode: LM.t('mode.' + this.mode) }), () => {
+                LM.save.resetMode(this.mode);
+                this.startMode(this.mode, true);
+                this.pauseRequested = false;
+                LM.ui.close();
+                LM.ui.toast(LM.t('msg.reset'));
+            });
+        });
+        $('btn-home').addEventListener('click', () => this.goHome());
+        $('btn-respawn').addEventListener('click', async () => {
+            const btn = $('btn-respawn');
+            if (btn.disabled) return;
+            btn.disabled = true;
+            await LM.platform.midgame();        // pub entre la mort et la réapparition (gérée par le SDK)
+            btn.disabled = false;
+            this.respawn();
+        });
+    },
+
+    // =========================================================
+    // INVENTAIRE
+    // =========================================================
+    maxHealth() { return LM.MAX_HEALTH_UPGRADES[this.healthLevel].max; },
+    packCapacity() { return LM.BACKPACK[this.backpack].capacity; },
+    packUsed() { let n = 0; for (const k in this.inv) n += this.inv[k]; return n; },
+    currentPickaxe() { return this.mode === 'creative' ? LM.PICKAXES[LM.PICKAXES.length - 1] : LM.PICKAXES[this.pickaxe]; },
+    weaponDef() { return this.weapon ? LM.WEAPONS[this.weapon] : LM.FIST; },
+
+    hotbarItems() {
+        if (this.mode === 'creative') return LM.CREATIVE_BLOCKS.slice();
+        return LM.CREATIVE_BLOCKS.filter(k => this.inv[k] > 0);
+    },
+
+    addItem(key, n) {
+        if (this.mode === 'creative') return n;
+        const free = this.packCapacity() - this.packUsed();
+        const add = Math.min(n, free);
+        if (add <= 0) { this._msg('full', LM.t('msg.packFull'), 'warn', 3); return 0; }
+        const hadPlaceable = !!this.inv[key];
+        this.inv[key] = (this.inv[key] || 0) + add;
+        if (LM.BLOCK_ID[key] && !this.selected) this.selected = key;
+        if (!hadPlaceable && LM.BLOCK_ID[key]) LM.ui.renderHotbar();
+        else this._hotbarDirty = true;
+        return add;
+    },
+
+    removeItem(key, n) {
+        if (this.mode === 'creative') return true;
+        if ((this.inv[key] || 0) < n) return false;
+        this.inv[key] -= n;
+        if (this.inv[key] <= 0) {
+            delete this.inv[key];
+            if (this.selected === key) this.selected = this.hotbarItems()[0] || null;
+            LM.ui.renderHotbar();
+        } else this._hotbarDirty = true;
+        return true;
+    },
+
+    selectItem(key) {
+        if (this.mode === 'survival' && !(this.inv[key] > 0)) return;
+        this.selected = key;
+        LM.ui.renderHotbar();
+        LM.ui.showItemName(LM.t('item.' + key));
+        LM.audio.play('click');
+    },
+
+    cycleItem(dir) {
+        const items = this.hotbarItems();
+        if (!items.length) return;
+        let i = items.indexOf(this.selected);
+        i = (i + dir + items.length) % items.length;
+        this.selectItem(items[i]);
+    },
+
+    equipWeapon(key) {
+        if (this.mode === 'survival' && this.weapons[key] === undefined) return;
+        this.weapon = key;
+        this._refreshHud();
+        LM.ui.showItemName(LM.t('item.' + key));
+        LM.audio.play('click');
+    },
+
+    cycleWeapon() {
+        const list = this.mode === 'creative' ? LM.WEAPON_KEYS.slice() : Object.keys(this.weapons);
+        if (!list.length) { LM.ui.toast(LM.t('msg.noWeapon')); return; }
+        const i = list.indexOf(this.weapon);
+        this.equipWeapon(list[(i + 1) % list.length]);
+    },
+
+    toggleBag() {
+        if (LM.ui.isOpen('panel-bag')) { LM.ui.close(); return; }
+        if (LM.ui.openPanel || this.dead) return;
+        LM.ui.renderBag();
+        LM.ui.open('panel-bag');
+        LM.ui.hideHint();
+    },
+
+    toggleFly() {
+        if (this.mode !== 'creative') return;
+        LM.player.flying = !LM.player.flying;
+        LM.player.vel.set(0, 0, 0);
+        LM.ui.toast(LM.t(LM.player.flying ? 'msg.flyOn' : 'msg.flyOff'));
+    },
+
+    // =========================================================
+    // MINAGE ET POSE
+    // =========================================================
+    _eye(out) { const P = LM.player; return out.set(P.pos.x, P.eyeY, P.pos.z); },
+
+    _updateTarget() {
+        const P = LM.player;
+        const dir = P.forward(this._dir || (this._dir = new THREE.Vector3()));
+        const eye = this._eye(this._eyeV || (this._eyeV = new THREE.Vector3()));
+        const hit = LM.world.raycast(eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, LM.CFG.REACH);
+        this._target = hit;
+        if (hit) {
+            this.highlight.visible = true;
+            this.highlight.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
+        } else this.highlight.visible = false;
+        return hit;
+    },
+
+    _updateActions(dt) {
+        const hit = this._target;
+        const I = LM.input;
+        this.attackCd -= dt;
+        if (!I.mining) { this._resetMining(); return; }
+        LM.ui.hideHint();
+        const w = this.weaponDef();
+        const eye = this._eyeV, dir = this._dir;
+        if (w.type === 'ranged') { this._resetMining(); this._shoot(); return; }
+        const mob = LM.entities.findTarget(eye, dir, w.range);
+        if (mob && (!hit || hit.dist > mob.group.position.distanceTo(eye) - 0.5)) {
+            this._resetMining();
+            if (this.attackCd <= 0) this._attack(mob);
+            return;
+        }
+        if (!hit) { this._resetMining(); return; }
+        this._mine(hit, dt);
+    },
+
+    _resetMining() {
+        if (this.mining.key !== null || this.mining.progress) { this.mining.key = null; this.mining.progress = 0; LM.ui.setMiningProgress(0); }
+    },
+
+    _mine(hit, dt) {
+        const def = LM.BLOCKS[hit.id];
+        const key = hit.x + ',' + hit.y + ',' + hit.z;
+        if (this.mining.key !== key) { this.mining.key = key; this.mining.progress = 0; this.mining.soundT = 0; }
+        if (def.key === 'trader') { this.tryOpenShop(true); LM.input.primary = false; LM.input.touchPrimary = false; return; }
+        if (this.mode === 'creative') {
+            // Comme l'ancien jeu : casse immédiate (cadence limitée quand on maintient)
+            this.mining.progress += dt;
+            if (this.mining.progress === dt || this.mining.progress > 0.22) { this.mining.progress = 0.0001; this._break(hit, def); }
+            return;
+        }
+        if (def.hard === Infinity) { this._msg('unbreak', LM.t('msg.unbreakable'), 'warn', 2); return; }
+        const pick = this.currentPickaxe();
+        if (pick.tier < def.tier) {
+            const need = LM.PICKAXES.find(p => p.tier >= def.tier);
+            this._msg('tier' + def.tier, LM.t('msg.needPick', { pick: LM.t('item.' + need.key) }), 'warn', 2.5);
+            return;
+        }
+        this.mining.progress += dt * pick.speed / def.hard;
+        this.mining.soundT -= dt;
+        if (this.mining.soundT <= 0) { this.mining.soundT = 0.22; LM.audio.play('dig'); }
+        LM.ui.setMiningProgress(this.mining.progress);
+        if (this.mining.progress >= 1) { this._break(hit, def); this._resetMining(); }
+    },
+
+    _break(hit, def) {
+        if (!LM.world.set(hit.x, hit.y, hit.z, 0)) return;
+        this._worldDirty = true;
+        this._particles(hit.id);
+        if (def.light) this._lightsT = 0;
+        if (this.mode === 'creative') { LM.audio.play('break'); return; }
+        this.stats.mined++;
+        const drop = def.drop === undefined ? def.key : def.drop;
+        if (def.ore) {
+            this.stats.ores++;
+            LM.audio.play('ore');
+        } else LM.audio.play('break');
+        if (drop) {
+            const got = this.addItem(drop, 1);
+            if (got) {
+                if (def.ore) this._floatText('+1 ' + LM.t('item.' + drop), 'loot');
+                LM.audio.play('pickup');
+            }
+        }
+        this.questEvent('mine', def.key, 1);
+        this._refreshHud();
+        this._saveSoon();
+    },
+
+    useSecondary() {
+        const hit = this._target;
+        if (hit && LM.BLOCKS[hit.id].key === 'trader') { this.tryOpenShop(true); return; }
+        if (!this.selected) { this._msg('noplace', LM.t('msg.nothingToPlace'), 'warn', 2); return; }
+        this.placeBlock(this.selected);
+    },
+
+    placeTorch() {
+        if (this.mode === 'survival' && !(this.inv.torch > 0)) { this._msg('notorch', LM.t('msg.noTorch'), 'warn', 2); return; }
+        this.placeBlock('torch');
+    },
+
+    placeBlock(key) {
+        const hit = this._target;
+        if (!hit) return false;
+        if (this.mode === 'survival' && !(this.inv[key] > 0)) return false;
+        const x = hit.x + hit.nx, y = hit.y + hit.ny, z = hit.z + hit.nz;
+        if (LM.world.get(x, y, z) !== 0) return false;
+        const id = LM.BLOCK_ID[key];
+        if (LM.BLOCKS[id].render !== 'torch' && LM.player.overlapsBlock(x, y, z)) return false;
+        if (y < LM.CFG.Y_MIN + 1 || y > LM.CFG.Y_MAX) return false;
+        if (!LM.world.set(x, y, z, id)) return false;
+        this._worldDirty = true;
+        this.removeItem(key, 1);
+        LM.audio.play('place');
+        if (LM.BLOCKS[id].light) this._lightsT = 0;
+        if (this.mode === 'survival') {
+            this.stats.placed++;
+            this.questEvent('place', key, 1);
+            this._refreshHud();
+        }
+        return true;
+    },
+
+    // =========================================================
+    // COMBAT
+    // =========================================================
+    _attack(mob) {
+        const w = this.weaponDef();
+        this.attackCd = w.cooldown;
+        LM.audio.play('hit');
+        this._floatText('-' + w.damage, 'hit');
+        this._wearWeapon();
+        if (LM.entities.hitMonster(mob, w.damage, LM.player.pos)) this._onKill(mob);
+    },
+
+    _shoot() {
+        if (this.attackCd > 0) return;
+        const w = this.weaponDef();
+        if (this.mode === 'survival') {
+            if (this.ammo <= 0) { this._msg('noarrow', LM.t('msg.noArrows'), 'warn', 2); return; }
+            this.ammo--;
+        }
+        this.attackCd = w.cooldown;
+        LM.entities.fireArrow(this._eyeV, this._dir, w.damage);
+        LM.audio.play('bow');
+        this._wearWeapon();
+        this._refreshHud();
+    },
+
+    _wearWeapon() {
+        if (this.mode !== 'survival' || !this.weapon) return;
+        this.weapons[this.weapon] -= 1;
+        if (this.weapons[this.weapon] <= 0) {
+            LM.ui.toast(LM.t('msg.weaponBroke', { w: LM.t('item.' + this.weapon) }), 'warn');
+            delete this.weapons[this.weapon];
+            this.weapon = Object.keys(this.weapons)[0] || null;
+        }
+        this._refreshHud();
+    },
+
+    _onKill(mob) {
+        const t = LM.MONSTERS[mob.type];
+        LM.audio.play('kill');
+        if (this.mode !== 'survival') return;
+        this.stats.kills++;
+        const coins = t.coins[0] + Math.floor(Math.random() * (t.coins[1] - t.coins[0] + 1));
+        this.addCoins(coins);
+        this._floatText('+' + coins, 'coin');
+        this._saveSoon();
+    },
+
+    addCoins(n) {
+        this.coins += n;
+        this.stats.coinsEarned += n;
+        LM.ui.updateCoins(this.coins);
+        LM.audio.play('coin');
+        this.questEvent('earn', null, n);
+    },
+
+    _damageEnabled() { return this.mode === 'survival' || this.settings.creativeDamage; },
+
+    hurt(amount, source) {
+        if (!this._damageEnabled() || this.dead || this.damageCd > 0) return;
+        this.damageCd = 0.5;
+        this.health = Math.max(0, this.health - amount);
+        this.sinceDamage = 0;
+        LM.ui.flashDamage();
+        LM.audio.play('hurt');
+        this._refreshHud();
+        if (this.health <= 0) this.die(source);
+    },
+
+    die() {
+        if (this.dead) return;
+        this.dead = true;
+        LM.audio.play('death');
+        LM.input.releaseAll();
+        let lost = 0;
+        if (this.mode === 'survival') {
+            this.stats.deaths++;
+            for (const k of LM.ORE_KEYS) {
+                const n = Math.floor((this.inv[k] || 0) / 2);
+                if (n > 0) { this.inv[k] -= n; lost += n; if (!this.inv[k]) delete this.inv[k]; }
+            }
+        }
+        document.getElementById('death-text').textContent = lost > 0 ? LM.t('death.lost', { n: lost }) : LM.t('death.noLoss');
+        LM.ui.open('screen-death');
+        this.saveGame();
+    },
+
+    respawn() {
+        this.dead = false;
+        this.health = this.maxHealth();
+        this.sinceDamage = 99;
+        LM.entities.clear();
+        if (this.mode === 'survival') this._spawnPoint();
+        else LM.player.pos.y = (LM.world.groundAt(LM.player.pos.x, LM.player.pos.z) || LM.player.pos.y);
+        LM.world.loadAround(LM.player.pos.x, LM.player.pos.z, 1);
+        LM.player.snapToGround();
+        LM.ui.close();
+        this._refreshHud();
+        this.saveGame();
+    },
+
+    // =========================================================
+    // BASE, MARCHAND
+    // =========================================================
+    distToBase() {
+        const b = LM.world.base;
+        if (!b) return Infinity;
+        const P = LM.player.pos;
+        return Math.hypot(P.x - (b.x + 0.5), P.z - (b.z + 0.5));
+    },
+    nearBase() { return this.mode === 'survival' && this.distToBase() <= LM.CFG.TRADE_RADIUS + 0.5 && Math.abs(LM.player.pos.y - (LM.world.base.floor + 1)) < 4; },
+
+    tryOpenShop(fromKey) {
+        if (this.mode !== 'survival' || this.dead) return;
+        if (LM.ui.openPanel && !LM.ui.isOpen('panel-shop')) return;
+        if (!this.nearBase()) { if (fromKey) this._msg('far', LM.t('msg.shopFar', { key: LM.ui.keyLabel('KeyH') }), 'warn', 2); return; }
+        LM.ui.renderShop();
+        LM.ui.open('panel-shop');
+    },
+
+    goHome() {
+        if (this.mode !== 'survival' || this.dead) return;
+        const wait = Math.ceil(LM.CFG.HOME_COOLDOWN - (this.time - this.lastHome));
+        if (wait > 0) { LM.ui.toast(LM.t('msg.homeCooldown', { s: wait }), 'warn'); return; }
+        this.lastHome = this.time;
+        if (LM.ui.openPanel) LM.ui.close();
+        const go = () => {
+            this._spawnPoint();
+            LM.world.loadAround(LM.player.pos.x, LM.player.pos.z, 1);
+            LM.player.snapToGround();
+            LM.player.vel.set(0, 0, 0);
+            LM.ui.toast(LM.t('msg.home'));
+            this._saveSoon();
+        };
+        // Retour à la surface : moment autorisé pour une pub (gérée par le SDK)
+        LM.platform.midgame().then(go);
+    },
+
+    sellValue() { let t = 0; for (const k of LM.ORE_KEYS) t += (this.inv[k] || 0) * LM.ORES[k].price; return t; },
+
+    sell(key) {
+        const n = this.inv[key] || 0;
+        if (!n) return;
+        const value = n * LM.ORES[key].price;
+        delete this.inv[key];
+        this.addCoins(value);
+        LM.audio.play('sell');
+        this.questEvent('sell', key, 1);
+        this._afterShop();
+    },
+    sellAll() {
+        const total = this.sellValue();
+        if (!total) return;
+        for (const k of LM.ORE_KEYS) delete this.inv[k];
+        this.addCoins(total);
+        LM.audio.play('sell');
+        LM.ui.toast(LM.t('msg.sold', { n: total }), 'gold');
+        this.questEvent('sell', null, 1);
+        this._afterShop();
+    },
+
+    _pay(price) {
+        if (this.coins < price) { LM.audio.play('deny'); LM.ui.toast(LM.t('msg.notEnough'), 'warn'); return false; }
+        this.coins -= price;
+        LM.ui.updateCoins(this.coins);
+        return true;
+    },
+    _afterShop() { LM.ui.renderShop(); LM.ui.renderHotbar(); this._refreshHud(); this.saveGame(); },
+
+    buyPickaxe(i) {
+        const p = LM.PICKAXES[i];
+        if (!p || this.pickaxe >= i || this.pickaxe < i - 1) return;
+        if (!this._pay(p.price)) return;
+        this.pickaxe = i;
+        LM.audio.play('buy');
+        LM.ui.toast(LM.t('msg.bought', { item: LM.t('item.' + p.key) }), 'gold');
+        this.questEvent('buy', p.key, 1);
+        this._afterShop();
+    },
+    buyBackpack() {
+        const next = LM.BACKPACK[this.backpack + 1];
+        if (!next || !this._pay(next.price)) return;
+        this.backpack++;
+        LM.audio.play('buy');
+        LM.ui.toast(LM.t('msg.backpackUp', { n: next.capacity }), 'gold');
+        this._afterShop();
+    },
+    buyHealth() {
+        const next = LM.MAX_HEALTH_UPGRADES[this.healthLevel + 1];
+        if (!next || !this._pay(next.price)) return;
+        this.healthLevel++;
+        this.health = this.maxHealth();
+        LM.audio.play('buy');
+        LM.ui.toast(LM.t('msg.healthUp', { n: next.max }), 'gold');
+        this._afterShop();
+    },
+    buyWeapon(key) {
+        const w = LM.WEAPONS[key];
+        if (this.weapons[key] !== undefined && this.weapons[key] >= w.durability) return;
+        if (!this._pay(w.price)) return;
+        this.weapons[key] = w.durability;
+        this.weapon = key;
+        LM.audio.play('buy');
+        LM.ui.toast(LM.t('msg.bought', { item: LM.t('item.' + key) }), 'gold');
+        this._afterShop();
+    },
+    buyGoods(s) {
+        if (s.item !== 'arrow') {
+            const free = this.packCapacity() - this.packUsed();
+            if (free < s.qty) { LM.audio.play('deny'); LM.ui.toast(LM.t('msg.packFull'), 'warn'); return; }
+        }
+        if (!this._pay(s.price)) return;
+        if (s.item === 'arrow') this.ammo += s.qty;
+        else this.addItem(s.item, s.qty);
+        LM.audio.play('buy');
+        LM.ui.toast(LM.t('msg.bought', { item: s.qty + ' × ' + LM.t('item.' + s.item) }), 'gold');
+        this._afterShop();
+    },
+
+    // =========================================================
+    // QUÊTES
+    // =========================================================
+    currentQuest() { return this.mode === 'survival' ? LM.QUESTS[this.questIndex] || null : null; },
+
+    questEvent(type, key, amount) {
+        const q = this.currentQuest();
+        if (!q || q.type !== type) return;
+        if (q.targets && !q.targets.includes(key)) return;
+        if (q.target && q.target !== key) return;
+        this.questProgress += amount;
+        if (this.questProgress >= q.count) this._completeQuest();
+        else this.refreshQuest();
+    },
+
+    _completeQuest() {
+        const q = this.currentQuest();
+        if (!q) return;
+        const r = q.reward || {};
+        this.questIndex++;
+        this.questProgress = 0;
+        LM.audio.play('quest');
+        LM.platform.happytime();
+        let rewardText = '';
+        if (r.coins) { this.coins += r.coins; this.stats.coinsEarned += r.coins; LM.ui.updateCoins(this.coins); rewardText = '+' + r.coins + ' ' + LM.t('ui.coins'); }
+        if (r.items) for (const k in r.items) {
+            if (k === 'arrow') this.ammo += r.items[k]; else this.addItem(k, r.items[k]);
+            rewardText += (rewardText ? ', ' : '+') + r.items[k] + ' ' + LM.t('item.' + k);
+        }
+        LM.ui.toast(LM.t('msg.questDone', { r: rewardText }), 'gold');
+        LM.ui.pulseQuest();
+        LM.ui.renderHotbar();
+        this._refreshHud();
+        this.refreshQuest();
+        this.saveGame();
+        this._checkQuestAuto();
+    },
+
+    // Quête déjà remplie (ex. pioche achetée avant) : validée tout de suite
+    _checkQuestAuto() {
+        const q = this.currentQuest();
+        if (!q) return;
+        if (q.type === 'buy') {
+            const i = LM.PICKAXES.findIndex(p => p.key === q.target);
+            if (i >= 0 && this.pickaxe >= i) setTimeout(() => this._completeQuest(), 600);
+        }
+    },
+
+    refreshQuest() {
+        const card = document.getElementById('quest-card');
+        if (this.mode !== 'survival') { card.classList.add('hidden'); return; }
+        card.classList.remove('hidden');
+        const q = this.currentQuest();
+        LM.ui.renderQuest(q, this.questProgress, false);
+        // Guidage vers la base quand la quête s'y passe
+        if (q && (q.type === 'sell' || q.type === 'buy') && !this.nearBase()) {
+            const d = Math.round(this.distToBase());
+            document.getElementById('quest-text').textContent += ' · ' + LM.t('quest.baseDist', { n: d });
+        }
+    },
+
+    // =========================================================
+    // TEMPS, MÉTÉO, LUMIÈRE
+    // =========================================================
+    isNight() { return this.dayTime >= LM.CFG.NIGHT_START || this.dayTime < LM.CFG.NIGHT_END; },
+    setTime(t) { this.dayTime = ((t % 1) + 1) % 1; this.wasNight = this.isNight(); this._saveSoon(); },
+
+    _updateTime(dt) {
+        if (this.cycleAuto || this.mode === 'survival') this.dayTime = (this.dayTime + dt / LM.CFG.DAY_LENGTH) % 1;
+        const night = this.isNight();
+        if (night && !this.wasNight) {
+            this.nightCount++;
+            if (this.mode === 'survival') LM.ui.toast(LM.t('msg.nightFalls'), 'warn');
+        } else if (!night && this.wasNight && this.mode === 'survival' && !this.dead) {
+            this.stats.nights++;
+            LM.ui.toast(LM.t('msg.morning'), 'gold');
+            this.questEvent('survive_night', null, 1);
+        }
+        this.wasNight = night;
+        // Météo automatique
+        this.weatherTimer -= dt;
+        if (this.weatherTimer <= 0) {
+            this.weatherTimer = 90 + Math.random() * 150;
+            const r = Math.random();
+            this.weather = r < 0.62 ? 'clear' : r < 0.9 ? 'rain' : 'storm';
+        }
+    },
+
+    _updateSky(dt) {
+        const P = LM.player.pos;
+        const angle = (this.dayTime - 0.25) * Math.PI * 2;
+        const sunH = Math.sin(angle);
+        const day = Math.max(0, Math.min(1, sunH * 1.6 + 0.15));
+        const wf = this.weather === 'storm' ? 0.55 : this.weather === 'rain' ? 0.75 : 1;
+        this.sun.position.set(P.x + Math.cos(angle) * 80, P.y + sunH * 80, P.z + 30);
+        this.sun.target.position.set(P.x, P.y, P.z);
+        this.sun.intensity = (0.05 + day * 0.5) * wf;
+        this.sun.color.setHSL(0.1, 0.45 * (1 - day), 0.55 + day * 0.45);
+        // Nuit assez claire pour rester jouable sur mobile, jour sans surexposition
+        this.ambient.intensity = (0.27 + day * 0.1) * (0.85 + wf * 0.15);
+        this.hemi.intensity = (0.08 + day * 0.22) * wf;
+        const sky = this._skyColor || (this._skyColor = new THREE.Color());
+        if (sunH > 0.05) sky.setHSL(0.58, 0.62 * wf, (0.36 + day * 0.32) * (0.7 + wf * 0.3));
+        else if (sunH > -0.18) sky.setHSL(0.05, 0.5, 0.3);
+        else sky.setHSL(0.64, 0.45, 0.08);
+        // Éclair pendant l'orage
+        if (this.weather === 'storm' && !this.paused) {
+            this._flashT = (this._flashT || 8) - dt;
+            if (this._flashT <= 0) { this._flashT = 6 + Math.random() * 10; this._flash = 0.25; setTimeout(() => LM.audio.play('thunder'), 400 + Math.random() * 900); }
+        }
+        if (this._flash > 0) { this._flash -= dt; sky.lerp(this._white || (this._white = new THREE.Color(0xdde6ff)), 0.6); this.ambient.intensity += 0.6; }
+        this.scene.background.copy(sky);
+        this.scene.fog.color.copy(sky);
+        // Pluie autour du joueur
+        this.rain.visible = this.weather !== 'clear';
+        if (this.rain.visible) {
+            this.rain.position.set(P.x, P.y - 8, P.z);
+            const pos = this.rain.geometry.attributes.position;
+            const sp = (this.weather === 'storm' ? 26 : 16) * dt;
+            for (let i = 0; i < pos.count; i++) { let y = pos.getY(i) - sp; if (y < 0) y += 30; pos.setY(i, y); }
+            pos.needsUpdate = true;
+        }
+    },
+
+    _updateTorchLights() {
+        const P = LM.player.pos;
+        const torches = LM.world.allTorches();
+        torches.sort((a, b) => ((a[0] - P.x) ** 2 + (a[2] - P.z) ** 2 + (a[1] - P.y) ** 2) - ((b[0] - P.x) ** 2 + (b[2] - P.z) ** 2 + (b[1] - P.y) ** 2));
+        this.torchLights.forEach((l, i) => {
+            const t = torches[i];
+            if (t && (t[0] - P.x) ** 2 + (t[2] - P.z) ** 2 < 40 * 40) { l.position.set(t[0] + 0.5, t[1] + 0.7, t[2] + 0.5); l.intensity = 1.3; }
+            else l.intensity = 0;
+        });
+    },
+
+    // =========================================================
+    // HUD, MESSAGES, PARTICULES
+    // =========================================================
+    _refreshHud() {
+        LM.ui.updateHealth(this.health, this.maxHealth());
+        LM.ui.updatePack(this.packUsed(), this.packCapacity(), this.mode === 'creative');
+        LM.ui.updateWeapon(this.weapon, this.ammo, this.mode === 'creative');
+        document.querySelector('#tb-action img').src = LM.tex.icon(this.weaponDef().type === 'ranged' ? 'bow' : this.currentPickaxe().key);
+        if (this._hotbarDirty) { this._hotbarDirty = false; LM.ui.renderHotbar(); }
+    },
+
+    // Message limité dans le temps (évite les répétitions)
+    _msg(id, text, kind, every) {
+        const now = this.time;
+        if (this._msgCooldown[id] && now - this._msgCooldown[id] < every) return;
+        this._msgCooldown[id] = now;
+        LM.ui.toast(text, kind);
+        if (kind === 'warn') LM.audio.play('deny');
+    },
+
+    _floatText(text, cls) {
+        const el = document.createElement('div');
+        el.className = 'float-msg ' + (cls || '');
+        el.textContent = text;
+        el.style.left = (50 + (Math.random() - 0.5) * 12) + '%';
+        el.style.top = (44 + (Math.random() - 0.5) * 6) + '%';
+        document.getElementById('hud').appendChild(el);
+        setTimeout(() => el.remove(), 1100);
+    },
+
+    _blockColor(id) {
+        this._colors = this._colors || {};
+        if (this._colors[id]) return this._colors[id];
+        const def = LM.BLOCKS[id];
+        const t = LM.tex.tiles[def.tex.all || def.tex.side];
+        const d = LM.tex.canvas.getContext('2d').getImageData(t.col * 16, t.row * 16, 16, 16).data;
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+        const c = n ? `rgb(${r / n | 0},${g / n | 0},${b / n | 0})` : '#888';
+        this._colors[id] = c;
+        return c;
+    },
+
+    _particles(id) {
+        const color = this._blockColor(id);
+        const hud = document.getElementById('hud');
+        for (let i = 0; i < 7; i++) {
+            const p = document.createElement('div');
+            p.className = 'particle';
+            p.style.background = color;
+            const a = Math.random() * Math.PI * 2, d = 20 + Math.random() * 45;
+            p.style.setProperty('--dx', Math.cos(a) * d + 'px');
+            p.style.setProperty('--dy', Math.sin(a) * d + 'px');
+            hud.appendChild(p);
+            setTimeout(() => p.remove(), 800);
+        }
+    },
+
+    // =========================================================
+    // BOUCLE PRINCIPALE
+    // =========================================================
+    _loop() {
+        requestAnimationFrame(() => this._loop());
+        const dt = Math.min(this.clock.getDelta(), 0.1);
+        this.time += dt;
+        const P = LM.player;
+        const paused = this.paused;
+        if (paused) LM.platform.gameplayStop(); else LM.platform.gameplayStart();
+        document.getElementById('click-to-play').classList.toggle('show', this.started && this.needClick && !LM.ui.openPanel && !this.dead);
+
+        LM.world.update(P.pos.x, P.pos.z, paused ? 10 : (this.touchMode ? 4 : 6));
+
+        if (!paused) {
+            // Aide affichée au premier moment de jeu réel (pas sous l'écran « Clique pour jouer »)
+            if (!this.settings.hintSeen && !this._hintShown) { this._hintShown = true; LM.ui.showHint(); }
+            const [ldx, ldy] = LM.input.consumeLook();
+            const k = this.settings.sensitivity * 0.00028;
+            P.look(ldx * k, ldy * k);
+            const mv = LM.input.move;
+            const ev = P.update(dt, { mx: mv.mx, mz: mv.mz, jump: LM.input.jump, down: LM.input.down });
+            if (ev.step) LM.audio.play('step');
+            if (ev.landedSpeed > LM.CFG.FALL_SAFE_SPEED && this.mode === 'survival') {
+                this.hurt(Math.max(1, Math.round((ev.landedSpeed - LM.CFG.FALL_SAFE_SPEED) * 0.55)), 'fall');
+            }
+            if (mv.mx || mv.mz) LM.ui.hideHint();
+            this._updateTarget();
+            this._updateActions(dt);
+            this.damageCd -= dt;
+            // Régénération lente après quelques secondes sans dégâts
+            this.sinceDamage += dt;
+            if (this.sinceDamage > LM.CFG.REGEN_DELAY && this.health < this.maxHealth() && !this.dead) {
+                this.regenTimer += dt;
+                if (this.regenTimer >= LM.CFG.REGEN_INTERVAL) { this.regenTimer = 0; this.health = Math.min(this.maxHealth(), this.health + 1); this._refreshHud(); }
+            } else this.regenTimer = 0;
+            const ent = LM.entities;
+            ent.update(dt, {
+                player: P,
+                isNight: this.isNight(),
+                nightCount: this.nightCount,
+                monstersEnabled: true,
+                damageEnabled: this._damageEnabled(),
+                safe: (x, z) => this.mode === 'survival' && Math.hypot(x, z) < LM.CFG.BASE_SAFE_RADIUS,
+                onPlayerHit: (dmg) => this.hurt(dmg, 'mob'),
+                onArrowHit: (m, dmg) => { this._floatText('-' + dmg, 'hit'); LM.audio.play('hit'); if (ent.hitMonster(m, dmg, P.pos)) this._onKill(m); },
+                onArrowMiss: () => { if (this.mode === 'survival' && Math.random() < 0.5) { this.ammo++; this._refreshHud(); } },
+            });
+            this._updateTime(dt);
+            this.stats.playTime += dt;
+            // Indication près du comptoir
+            const near = this.nearBase();
+            document.body.classList.toggle('near-base', near);
+            // Invitation à commercer seulement quand c'est utile (minerais à vendre ou quête au comptoir)
+            const q = this.currentQuest();
+            const useful = near && (this.sellValue() > 0 || (q && (q.type === 'sell' || q.type === 'buy')));
+            LM.ui.prompt(!useful ? '' : this.touchMode ? LM.t('prompt.tradeTouch') : LM.t('prompt.trade', { key: LM.ui.keyLabel('KeyB') }));
+            this._questT -= dt;
+            if (this._questT <= 0) { this._questT = 0.5; this.refreshQuest(); }
+            // Sauvegarde automatique
+            this._saveTimer -= dt;
+            if (this._saveTimer <= 0) { this._saveTimer = 15; this.saveGame(); }
+            this._worldSaveTimer -= dt;
+            if (this._worldDirty && this._worldSaveTimer <= 0) { this._worldSaveTimer = 4; this.saveWorld(); }
+        } else {
+            LM.input.consumeLook();
+            this.highlight.visible = this.highlight.visible && !this.dead;
+            LM.ui.prompt('');
+            this._resetMining();
+        }
+
+        this._updateSky(paused ? 0 : dt);
+        this._lightsT -= dt;
+        if (this._lightsT <= 0) { this._lightsT = 0.5; this._updateTorchLights(); }
+        this._hudT = (this._hudT || 0) - dt;
+        if (this._hudT <= 0) { this._hudT = 0.25; LM.ui.updateTime(this.dayTime, this.isNight()); if (this._hotbarDirty) this._refreshHud(); }
+        this._minimapT -= dt;
+        if (this._minimapT <= 0) { this._minimapT = 0.2; LM.ui.drawMinimap(P.pos.x, P.pos.y, P.pos.z, P.yaw, LM.entities.monsters, this.mode === 'survival' ? LM.world.base : null); }
+
+        this.camera.position.set(P.pos.x, P.eyeY + P.stepSmooth, P.pos.z);
+        this.camera.rotation.y = P.yaw;
+        this.camera.rotation.x = P.pitch;
+
+        this._fpsFrames++; this._fpsT += dt;
+        if (this._fpsT >= 0.5) {
+            if (this.settings.showFps) LM.ui.setFps(Math.round(this._fpsFrames / this._fpsT) + ' FPS · ' + LM.world.chunks.size + ' ch · ' + this.renderer.info.render.calls + ' dc');
+            this._fpsFrames = 0; this._fpsT = 0;
+        }
+        this.renderer.render(this.scene, this.camera);
+    },
+};
+
+window.addEventListener('DOMContentLoaded', () => {
+    LM.game.boot().catch((e) => {
+        console.error(e);
+        const err = document.getElementById('screen-error');
+        if (err) err.classList.add('open');
+    });
+});

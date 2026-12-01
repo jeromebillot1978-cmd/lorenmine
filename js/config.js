@@ -1,0 +1,181 @@
+// ============================================================
+// LorenMine — configuration du jeu (données uniquement)
+// Tous les noms affichés passent par la traduction (lang/en.js, lang/fr.js).
+// ============================================================
+'use strict';
+window.LM = window.LM || {};
+
+LM.VERSION = '1.0.0';
+
+LM.CFG = {
+    CHUNK: 16,
+    Y_MIN: -64,              // réservé aux couches profondes (Phase 2)
+    Y_MAX: 95,
+    WORLD_RADIUS: 200,       // le monde fait 400 × 400 blocs
+    SEED: 1337,
+    GRAVITY: 25,
+    JUMP: 8.2,
+    MAX_FALL: -50,
+    REACH: 5.5,              // portée de minage / pose (blocs)
+    PLAYER_HEIGHT: 1.8,
+    PLAYER_EYE: 1.6,
+    PLAYER_RADIUS: 0.3,
+    FIXED_DT: 1 / 60,
+    DAY_LENGTH: 360,         // cycle complet en secondes (6 min : ~3,5 min de jour, ~2,4 min de nuit)
+    NIGHT_START: 0.8,        // fraction du cycle où la nuit commence
+    NIGHT_END: 0.2,
+    START_TIME: 0.32,        // matinée : environ 3 minutes avant la première nuit
+    BASE_SAFE_RADIUS: 14,    // aucun monstre près du comptoir
+    TRADE_RADIUS: 5,         // distance pour ouvrir la boutique
+    REGEN_DELAY: 6,          // s sans dégâts avant régénération
+    REGEN_INTERVAL: 2.5,     // s par point de vie régénéré
+    HOME_COOLDOWN: 45,       // s entre deux retours à la base
+    FALL_SAFE_SPEED: 14.5,   // ~4 blocs de chute sans dégâts
+    START_HEALTH: 20,
+    MAX_TORCH_LIGHTS: 6,
+};
+
+// ------------------------------------------------------------
+// BLOCS — l'index est l'identifiant stocké dans le monde (0 = air)
+// hard : temps de base (s) pour casser avec une vitesse de 1
+// tier : niveau de pioche requis (0 = à la main)
+// drop : objet obtenu (null = rien, undefined = le bloc lui-même)
+// render : 'opaque' | 'cutout' | 'glass' | 'torch'
+// tex : tuiles de l'atlas (all | top/side/bottom)
+// ------------------------------------------------------------
+LM.BLOCKS = [
+    null,
+    { key: 'grass',        hard: 0.6, tier: 0, drop: 'dirt', render: 'opaque', tex: { top: 'grass_top', side: 'grass_side', bottom: 'dirt' } },
+    { key: 'dirt',         hard: 0.5, tier: 0, render: 'opaque', tex: { all: 'dirt' } },
+    { key: 'stone',        hard: 1.5, tier: 1, drop: 'rock', render: 'opaque', tex: { all: 'stone' } },
+    { key: 'rock',         hard: 2.0, tier: 1, render: 'opaque', tex: { all: 'rock' } },
+    { key: 'sand',         hard: 0.5, tier: 0, render: 'opaque', tex: { all: 'sand' } },
+    { key: 'snow',         hard: 0.3, tier: 0, render: 'opaque', tex: { all: 'snow' } },
+    { key: 'oak_wood',     hard: 1.2, tier: 0, render: 'opaque', tex: { top: 'oak_top', side: 'oak_side', bottom: 'oak_top' } },
+    { key: 'planks',       hard: 1.0, tier: 0, render: 'opaque', tex: { all: 'planks' } },
+    { key: 'glass',        hard: 0.4, tier: 0, render: 'glass',  tex: { all: 'glass' } },
+    { key: 'leaves',       hard: 0.2, tier: 0, drop: null, render: 'cutout', tex: { all: 'leaves' } },
+    { key: 'torch',        hard: 0.1, tier: 0, render: 'torch', light: true, tex: { top: 'torch_top', side: 'torch', bottom: 'torch_top' } },
+    { key: 'bricks',       hard: 2.0, tier: 1, render: 'opaque', tex: { all: 'bricks' } },
+    { key: 'coal_ore',     hard: 2.0, tier: 1, drop: 'coal',     ore: true, render: 'opaque', tex: { all: 'coal_ore' } },
+    { key: 'copper_ore',   hard: 2.4, tier: 1, drop: 'copper',   ore: true, render: 'opaque', tex: { all: 'copper_ore' } },
+    { key: 'iron_ore',     hard: 3.0, tier: 2, drop: 'iron',     ore: true, render: 'opaque', tex: { all: 'iron_ore' } },
+    { key: 'gold_ore',     hard: 3.6, tier: 3, drop: 'gold',     ore: true, render: 'opaque', tex: { all: 'gold_ore' } },
+    { key: 'ruby_ore',     hard: 4.2, tier: 3, drop: 'ruby',     ore: true, render: 'opaque', tex: { all: 'ruby_ore' } },
+    { key: 'diamond_ore',  hard: 5.0, tier: 4, drop: 'diamond',  ore: true, render: 'opaque', tex: { all: 'diamond_ore' } },
+    { key: 'lorenite_ore', hard: 6.0, tier: 5, drop: 'lorenite', ore: true, render: 'opaque', tex: { all: 'lorenite_ore' } },
+    { key: 'bedrock',      hard: Infinity, tier: 99, drop: null, render: 'opaque', tex: { all: 'bedrock' } },
+    { key: 'trader',       hard: Infinity, tier: 99, drop: null, render: 'opaque', tex: { top: 'trader_top', side: 'trader_side', bottom: 'planks' } },
+];
+LM.BLOCK_ID = {};
+LM.BLOCKS.forEach((b, i) => { if (b) { b.id = i; LM.BLOCK_ID[b.key] = i; } });
+
+// Les 12 blocs d'origine du jeu (ordre de la barre d'objets en mode Creative)
+LM.CREATIVE_BLOCKS = ['dirt', 'grass', 'stone', 'rock', 'sand', 'snow', 'oak_wood', 'planks', 'glass', 'leaves', 'torch', 'bricks'];
+
+// ------------------------------------------------------------
+// MINERAIS (objets vendables) — prix de revente en pièces
+// ------------------------------------------------------------
+LM.ORES = {
+    coal:     { price: 1,   color: '#2b2b2b', shine: '#6a6a6a', layer: 1 },
+    copper:   { price: 2,   color: '#c8692e', shine: '#f0a06a', layer: 1 },
+    iron:     { price: 5,   color: '#d8b9a0', shine: '#fff1e2', layer: 1 },
+    gold:     { price: 12,  color: '#f2c12e', shine: '#fff3a8', layer: 1 },
+    ruby:     { price: 25,  color: '#d81f4a', shine: '#ff8aa6', layer: 3 },
+    diamond:  { price: 60,  color: '#4de3e8', shine: '#d9ffff', layer: 3 },
+    lorenite: { price: 150, color: '#9b4dff', shine: '#e2c8ff', layer: 4 },
+};
+LM.ORE_KEYS = Object.keys(LM.ORES);
+
+// Génération des minerais (couche Surface) — y absolu, probabilité par bloc de pierre
+LM.ORE_GEN = [
+    { block: 'gold_ore',   maxY: 9,  chance: 0.022 },
+    { block: 'iron_ore',   maxY: 18, chance: 0.035 },
+    { block: 'copper_ore', maxY: 40, chance: 0.045 },
+    { block: 'coal_ore',   maxY: 60, chance: 0.07 },
+];
+
+// ------------------------------------------------------------
+// PIOCHES — tier : niveau de minage ; speed : vitesse
+// phase : 2 = prévu pour la Phase 2 (non vendu en Phase 1)
+// ------------------------------------------------------------
+LM.PICKAXES = [
+    { key: 'wooden_pickaxe',  tier: 1, speed: 1.6, price: 0,    color: '#a8783c' },
+    { key: 'stone_pickaxe',   tier: 2, speed: 2.6, price: 25,   color: '#8d8d8d' },
+    { key: 'iron_pickaxe',    tier: 3, speed: 4.0, price: 120,  color: '#e6dbd0' },
+    { key: 'gold_pickaxe',    tier: 4, speed: 5.5, price: 400,  color: '#f2c12e', phase: 2 },
+    { key: 'diamond_pickaxe', tier: 5, speed: 7.5, price: 1200, color: '#4de3e8', phase: 2 },
+];
+LM.HAND = { key: 'hand', tier: 0, speed: 1 };
+
+// ------------------------------------------------------------
+// ARMES (les 4 armes d'origine)
+// ------------------------------------------------------------
+LM.WEAPONS = {
+    wood_sword:  { damage: 3, range: 3.0, cooldown: 0.45, durability: 60,  type: 'melee',  price: 5,  color: '#a8783c' },
+    stone_sword: { damage: 5, range: 3.2, cooldown: 0.5,  durability: 130, type: 'melee',  price: 30, color: '#8d8d8d' },
+    iron_sword:  { damage: 7, range: 3.4, cooldown: 0.55, durability: 250, type: 'melee',  price: 90, color: '#e6dbd0' },
+    bow:         { damage: 5, range: 30,  cooldown: 0.8,  durability: 200, type: 'ranged', price: 60, color: '#8a5a2b' },
+};
+LM.WEAPON_KEYS = Object.keys(LM.WEAPONS);
+LM.FIST = { damage: 1, range: 2.6, cooldown: 0.4, type: 'melee' };
+
+// ------------------------------------------------------------
+// MONSTRES et ANIMAUX
+// ------------------------------------------------------------
+LM.MONSTERS = {
+    zombie:   { color: 0x4A7A4A, size: 0.9, hp: 10, damage: 3, speed: 1.7, coins: [2, 6],  weight: 35, sound: 180, wave: 'sawtooth' },
+    skeleton: { color: 0xD8D8C8, size: 0.9, hp: 8,  damage: 2, speed: 2.0, coins: [2, 6],  weight: 25, sound: 320, wave: 'triangle' },
+    spider:   { color: 0x2a2a2a, size: 0.7, hp: 6,  damage: 2, speed: 2.6, coins: [2, 5],  weight: 20, sound: 450, wave: 'square' },
+    wolf:     { color: 0x606060, size: 0.7, hp: 7,  damage: 3, speed: 2.4, coins: [2, 6],  weight: 15, sound: 260, wave: 'sawtooth' },
+    golem:    { color: 0x707070, size: 1.3, hp: 25, damage: 6, speed: 1.0, coins: [8, 16], weight: 5,  sound: 120, wave: 'square', fromNight: 2 },
+};
+LM.ANIMALS = {
+    sheep:   { body: 0xF5F5F5, head: 0xE8E8E8, size: 0.7, sound: 600 },
+    cow:     { body: 0x6B4423, head: 0x8B5A2B, size: 0.8, sound: 400 },
+    pig:     { body: 0xF5A3A3, head: 0xF08080, size: 0.7, sound: 350 },
+    chicken: { body: 0xFFFFFF, head: 0xFFFFAA, size: 0.5, sound: 900 },
+};
+
+// ------------------------------------------------------------
+// SAC À DOS (capacité totale en objets)
+// ------------------------------------------------------------
+LM.BACKPACK = [
+    { capacity: 120, price: 0 },
+    { capacity: 240, price: 40 },
+    { capacity: 480, price: 150 },
+];
+LM.MAX_HEALTH_UPGRADES = [
+    { max: 20, price: 0 },
+    { max: 25, price: 60 },
+    { max: 30, price: 150 },
+];
+
+// ------------------------------------------------------------
+// BOUTIQUE (onglet Équipement) — lots d'objets
+// ------------------------------------------------------------
+LM.SHOP_GOODS = [
+    { id: 'arrows',  item: 'arrow',  qty: 10, price: 10 },
+    { id: 'torches', item: 'torch',  qty: 8,  price: 6 },
+    { id: 'planks',  item: 'planks', qty: 16, price: 8 },
+    { id: 'glass',   item: 'glass',  qty: 8,  price: 10 },
+    { id: 'bricks',  item: 'bricks', qty: 16, price: 12 },
+];
+
+// ------------------------------------------------------------
+// QUÊTES (tutoriel puis objectifs)
+// type : mine | sell | buy | place | survive_night
+// ------------------------------------------------------------
+LM.QUESTS = [
+    { id: 'q_dirt',   type: 'mine',  targets: ['grass', 'dirt'], count: 5,  reward: { coins: 5 } },
+    { id: 'q_stone',  type: 'mine',  targets: ['stone', 'rock'], count: 10, reward: { coins: 10 } },
+    { id: 'q_coal',   type: 'mine',  targets: ['coal_ore'],      count: 3,  reward: { coins: 10 } },
+    { id: 'q_sell',   type: 'sell',  count: 1,                   reward: { coins: 10 } },
+    { id: 'q_pick',   type: 'buy',   target: 'stone_pickaxe',    count: 1,  reward: { items: { torch: 8 } } },
+    { id: 'q_torch',  type: 'place', targets: ['torch'],         count: 3,  reward: { coins: 15 } },
+    { id: 'q_iron',   type: 'mine',  targets: ['iron_ore'],      count: 3,  reward: { coins: 30 } },
+    { id: 'q_night',  type: 'survive_night', count: 1,           reward: { coins: 40 } },
+    { id: 'q_ipick',  type: 'buy',   target: 'iron_pickaxe',     count: 1,  reward: { coins: 20 } },
+    { id: 'q_gold',   type: 'mine',  targets: ['gold_ore'],      count: 5,  reward: { coins: 60 } },
+    { id: 'q_rich',   type: 'earn',  count: 500,                 reward: { coins: 100 } },
+];

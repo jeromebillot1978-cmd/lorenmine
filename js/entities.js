@@ -1,0 +1,400 @@
+// ============================================================
+// LorenMine — monstres, animaux et flèches
+// Positions en coordonnées du monde (ils peuvent changer de zone),
+// gravité simple, géométries partagées et libérées proprement.
+// ============================================================
+'use strict';
+
+LM.entities = {
+    scene: null,
+    monsters: [],
+    animals: [],
+    arrows: [],
+    maxMonsters: 8,
+    maxAnimals: 12,
+    _geo: {},
+    _mat: {},
+    _spawnTimer: 3,
+    _animalTimer: 2,
+    _tmp: null,
+
+    init(scene) {
+        this.scene = scene;
+        this._tmp = new THREE.Vector3();
+        this._arrowGeo = new THREE.BoxGeometry(0.06, 0.06, 0.6);
+        this._arrowMat = new THREE.MeshLambertMaterial({ color: 0xdddddd });
+    },
+
+    clear() {
+        for (const m of this.monsters) this._removeMonster(m);
+        for (const a of this.animals) this.scene.remove(a.group);
+        for (const p of this.arrows) this.scene.remove(p.mesh);
+        this.monsters = []; this.animals = []; this.arrows = [];
+    },
+
+    _box(w, h, d) {
+        const k = w + ',' + h + ',' + d;
+        if (!this._geo[k]) this._geo[k] = new THREE.BoxGeometry(w, h, d);
+        return this._geo[k];
+    },
+    _lambert(color) {
+        if (!this._mat[color]) this._mat[color] = new THREE.MeshLambertMaterial({ color });
+        return this._mat[color];
+    },
+
+    // ---------------- Sol sous une entité ----------------
+    _ground(x, y, z) {
+        const g = LM.world.groundAt(x, z, Math.floor(y + 1.2));
+        return g;
+    },
+    _free(x, y, z) {
+        return !LM.world.isSolid(x, y, z) && !LM.world.isSolid(x, y + 1, z);
+    },
+
+    // ================= MONSTRES =================
+    _createMonsterMesh(type) {
+        const t = LM.MONSTERS[type];
+        const s = t.size;
+        const group = new THREE.Group();
+        const bodyMat = new THREE.MeshLambertMaterial({ color: t.color, emissive: 0x110000 });
+        const body = new THREE.Mesh(this._box(s * 0.9, s * 1.1, s * 0.7), bodyMat);
+        body.position.y = s * 0.9;
+        group.add(body);
+        const head = new THREE.Mesh(this._box(s * 0.7, s * 0.7, s * 0.7), this._lambert(t.color));
+        head.position.y = s * 1.75;
+        group.add(head);
+        const eyeMat = this._mat.eye || (this._mat.eye = new THREE.MeshBasicMaterial({ color: 0xff2020 }));
+        const eyeGeo = this._box(s * 0.15, s * 0.15, s * 0.05);
+        for (const sx of [-1, 1]) {
+            const eye = new THREE.Mesh(eyeGeo, eyeMat);
+            eye.position.set(sx * s * 0.18, s * 1.85, s * 0.36);
+            group.add(eye);
+        }
+        const armGeo = this._box(s * 0.25, s * 0.7, s * 0.25);
+        const armL = new THREE.Mesh(armGeo, this._lambert(t.color));
+        armL.position.set(-s * 0.55, s * 1.0, 0);
+        const armR = new THREE.Mesh(armGeo, this._lambert(t.color));
+        armR.position.set(s * 0.55, s * 1.0, 0);
+        group.add(armL, armR);
+        const legGeo = this._box(s * 0.28, s * 0.45, s * 0.28);
+        const legL = new THREE.Mesh(legGeo, this._lambert(t.color));
+        legL.position.set(-s * 0.2, s * 0.22, 0);
+        const legR = new THREE.Mesh(legGeo, this._lambert(t.color));
+        legR.position.set(s * 0.2, s * 0.22, 0);
+        group.add(legL, legR);
+        const hpCanvas = document.createElement('canvas');
+        hpCanvas.width = 64; hpCanvas.height = 8;
+        const hpTex = new THREE.CanvasTexture(hpCanvas);
+        const hpMat = new THREE.SpriteMaterial({ map: hpTex, depthTest: false });
+        const hpSprite = new THREE.Sprite(hpMat);
+        hpSprite.position.y = s * 2.4;
+        hpSprite.scale.set(1, 0.125, 1);
+        hpSprite.visible = false;
+        group.add(hpSprite);
+        return { group, body, bodyMat, armL, armR, legL, legR, hpSprite, hpCanvas, hpTex, hpMat };
+    },
+
+    _updateHp(m) {
+        const ctx = m.hpCanvas.getContext('2d');
+        ctx.clearRect(0, 0, 64, 8);
+        ctx.fillStyle = 'rgba(0,0,0,0.7)';
+        ctx.fillRect(0, 0, 64, 8);
+        const pct = Math.max(0, m.hp / m.maxHp);
+        ctx.fillStyle = pct > 0.5 ? '#4CAF50' : pct > 0.25 ? '#FF9800' : '#F44336';
+        ctx.fillRect(1, 1, 62 * pct, 6);
+        m.hpTex.needsUpdate = true;
+        m.hpSprite.visible = pct < 1;
+    },
+
+    spawnMonster(type, x, y, z) {
+        const t = LM.MONSTERS[type];
+        const mesh = this._createMonsterMesh(type);
+        mesh.group.position.set(x, y, z);
+        this.scene.add(mesh.group);
+        const m = Object.assign(mesh, {
+            type, hp: t.hp, maxHp: t.hp, damage: t.damage, speed: t.speed,
+            vy: 0, attackCd: 1, walk: 0, hitFlash: 0, dead: false, deathTimer: 0,
+            wander: new THREE.Vector2(), wanderTimer: 0, soundTimer: 3 + Math.random() * 6,
+        });
+        this._updateHp(m);
+        this.monsters.push(m);
+        return m;
+    },
+
+    _removeMonster(m) {
+        this.scene.remove(m.group);
+        m.bodyMat.dispose();
+        m.hpTex.dispose();
+        m.hpMat.dispose();
+    },
+
+    _pickMonsterType(nightCount) {
+        const types = Object.keys(LM.MONSTERS).filter(k => !LM.MONSTERS[k].fromNight || nightCount >= LM.MONSTERS[k].fromNight);
+        let total = 0;
+        for (const k of types) total += LM.MONSTERS[k].weight;
+        let r = Math.random() * total;
+        for (const k of types) { r -= LM.MONSTERS[k].weight; if (r <= 0) return k; }
+        return types[0];
+    },
+
+    // ================= ANIMAUX =================
+    spawnAnimal(type, x, y, z) {
+        const t = LM.ANIMALS[type];
+        const s = t.size;
+        const group = new THREE.Group();
+        const body = new THREE.Mesh(this._box(s * 1.4, s * 0.8, s * 0.8), this._lambert(t.body));
+        body.position.y = s * 0.85;
+        group.add(body);
+        const head = new THREE.Mesh(this._box(s * 0.6, s * 0.6, s * 0.6), this._lambert(t.head));
+        head.position.set(s * 0.85, s * 1.1, 0);
+        group.add(head);
+        const legs = [];
+        const legGeo = this._box(s * 0.2, s * 0.5, s * 0.2);
+        for (const [lx, lz] of [[-0.5, -0.3], [-0.5, 0.3], [0.5, -0.3], [0.5, 0.3]]) {
+            const leg = new THREE.Mesh(legGeo, this._lambert(t.head));
+            leg.position.set(lx * s, s * 0.25, lz * s);
+            group.add(leg);
+            legs.push(leg);
+        }
+        group.position.set(x, y, z);
+        this.scene.add(group);
+        const a = { group, legs, type, vy: 0, dir: new THREE.Vector2(), timer: 1 + Math.random() * 3, walking: false, walk: 0, soundTimer: 6 + Math.random() * 12 };
+        this.animals.push(a);
+        return a;
+    },
+
+    // Mouvement commun avec gravité et montée d'un bloc
+    _move(e, dx, dz, dt) {
+        const p = e.group.position;
+        const nx = p.x + dx, nz = p.z + dz;
+        if (!LM.world.isLoaded(nx, nz)) return false;
+        const fy = Math.floor(p.y + 0.01);
+        if (this._free(nx, fy, nz)) { p.x = nx; p.z = nz; return true; }
+        if (e.onGround && this._free(nx, fy + 1, nz) && this._free(p.x, fy + 1, p.z)) { p.x = nx; p.z = nz; p.y = fy + 1; return true; }
+        return false;
+    },
+    _gravity(e, dt) {
+        const p = e.group.position;
+        e.vy = Math.max(-30, e.vy - 25 * dt);
+        const ny = p.y + e.vy * dt;
+        if (LM.world.isSolid(p.x, ny, p.z)) {
+            p.y = Math.floor(ny) + 1;
+            e.vy = 0;
+            e.onGround = true;
+        } else {
+            p.y = ny;
+            e.onGround = false;
+        }
+        if (p.y < LM.CFG.Y_MIN - 5) e.remove = true;
+    },
+
+    // ================= MISE À JOUR =================
+    update(dt, ctx) {
+        // ctx : { player, isNight, nightCount, survival, damageEnabled, safe(x,z) }
+        const P = ctx.player.pos;
+        this._spawnMonsters(dt, ctx);
+        this._spawnAnimals(dt, ctx);
+
+        for (let i = this.monsters.length - 1; i >= 0; i--) {
+            const m = this.monsters[i];
+            const p = m.group.position;
+            if (m.dead) {
+                m.deathTimer -= dt;
+                m.group.rotation.z += dt * 3;
+                p.y -= dt * 0.6;
+                if (m.deathTimer <= 0) { this._removeMonster(m); this.monsters.splice(i, 1); }
+                continue;
+            }
+            const dx = P.x - p.x, dz = P.z - p.z, dy = P.y - p.y;
+            const dist = Math.hypot(dx, dz);
+            // Disparition : trop loin, ou de jour hors de vue
+            if (dist > 70 || m.remove || (!ctx.isNight && dist > 20 && Math.random() < dt * 0.2)) {
+                this._removeMonster(m); this.monsters.splice(i, 1); continue;
+            }
+            if (m.hitFlash > 0) {
+                m.hitFlash -= dt;
+                m.bodyMat.emissive.setHex(m.hitFlash > 0 ? 0xff0000 : 0x110000);
+            }
+            m.attackCd -= dt;
+            const chasing = dist < 16 && Math.abs(dy) < 6 && ctx.damageEnabled;
+            let mx = 0, mz = 0;
+            if (chasing) {
+                if (dist > 1.2) { mx = dx / dist; mz = dz / dist; }
+                else if (m.attackCd <= 0 && Math.abs(dy) < 1.8) {
+                    m.attackCd = 1.0;
+                    m.armR.rotation.x = -1.5;
+                    ctx.onPlayerHit(m.damage, m);
+                }
+            } else {
+                m.wanderTimer -= dt;
+                if (m.wanderTimer <= 0) {
+                    m.wanderTimer = 2 + Math.random() * 3;
+                    if (Math.random() < 0.4) m.wander.set(0, 0);
+                    else { const a = Math.random() * Math.PI * 2; m.wander.set(Math.cos(a) * 0.4, Math.sin(a) * 0.4); }
+                }
+                mx = m.wander.x; mz = m.wander.y;
+            }
+            if (mx || mz) {
+                const moved = this._move(m, mx * m.speed * dt, mz * m.speed * dt, dt);
+                if (!moved && m.onGround && chasing) m.vy = 7.5;         // saute pour franchir un obstacle
+                m.group.rotation.y = Math.atan2(mx, mz);
+                m.walk += dt * 9;
+                m.armL.rotation.x = Math.sin(m.walk) * 0.6;
+                m.armR.rotation.x = m.attackCd > 0.7 ? m.armR.rotation.x : -Math.sin(m.walk) * 0.6;
+                m.legL.rotation.x = -Math.sin(m.walk) * 0.5;
+                m.legR.rotation.x = Math.sin(m.walk) * 0.5;
+            }
+            this._gravity(m, dt);
+            m.soundTimer -= dt;
+            if (m.soundTimer <= 0) {
+                m.soundTimer = 6 + Math.random() * 10;
+                if (dist < 20) LM.audio.play('mob', { freq: LM.MONSTERS[m.type].sound, wave: LM.MONSTERS[m.type].wave });
+            }
+        }
+
+        for (let i = this.animals.length - 1; i >= 0; i--) {
+            const a = this.animals[i];
+            const p = a.group.position;
+            const dist = Math.hypot(P.x - p.x, P.z - p.z);
+            if (dist > 80 || a.remove) { this.scene.remove(a.group); this.animals.splice(i, 1); continue; }
+            a.timer -= dt;
+            if (a.timer <= 0) {
+                a.timer = 2 + Math.random() * 4;
+                a.walking = Math.random() > 0.4;
+                const ang = Math.random() * Math.PI * 2;
+                a.dir.set(Math.cos(ang), Math.sin(ang));
+            }
+            if (a.walking) {
+                const nx = p.x + a.dir.x * 0.5, nz = p.z + a.dir.y * 0.5;
+                const g = this._ground(nx, p.y, nz);
+                // Les animaux évitent les chutes de plus d'un bloc
+                if (g === null || g < p.y - 1.01) { a.dir.multiplyScalar(-1); }
+                else if (!this._move(a, a.dir.x * 1.2 * dt, a.dir.y * 1.2 * dt, dt)) a.dir.multiplyScalar(-1);
+                a.group.rotation.y = Math.atan2(a.dir.y, -a.dir.x) + Math.PI;
+                a.walk += dt * 8;
+                for (let k = 0; k < a.legs.length; k++) a.legs[k].rotation.z = Math.sin(a.walk + k * 1.5) * 0.35;
+            }
+            this._gravity(a, dt);
+            a.soundTimer -= dt;
+            if (a.soundTimer <= 0) {
+                a.soundTimer = 12 + Math.random() * 20;
+                if (dist < 16) LM.audio.tone(LM.ANIMALS[a.type].sound, 0.15, 'sine', 0.015);
+            }
+        }
+
+        this._updateArrows(dt, ctx);
+    },
+
+    _spawnMonsters(dt, ctx) {
+        this._spawnTimer -= dt;
+        if (this._spawnTimer > 0) return;
+        this._spawnTimer = ctx.isNight ? 2.5 + Math.random() * 3 : 8;
+        if (!ctx.isNight || !ctx.monstersEnabled) return;
+        const alive = this.monsters.filter(m => !m.dead).length;
+        if (alive >= this.maxMonsters) return;
+        const P = ctx.player.pos;
+        for (let tries = 0; tries < 6; tries++) {
+            const ang = Math.random() * Math.PI * 2;
+            const r = 18 + Math.random() * 12;
+            const x = Math.floor(P.x + Math.cos(ang) * r) + 0.5;
+            const z = Math.floor(P.z + Math.sin(ang) * r) + 0.5;
+            if (ctx.safe(x, z)) continue;
+            const g = LM.world.groundAt(x, z);
+            if (g === null || Math.abs(g - P.y) > 12) continue;
+            if (!this._free(x, g, z)) continue;
+            this.spawnMonster(this._pickMonsterType(ctx.nightCount), x, g, z);
+            return;
+        }
+    },
+
+    _spawnAnimals(dt, ctx) {
+        this._animalTimer -= dt;
+        if (this._animalTimer > 0) return;
+        this._animalTimer = 4 + Math.random() * 6;
+        if (this.animals.length >= this.maxAnimals || ctx.isNight) return;
+        const P = ctx.player.pos;
+        const types = Object.keys(LM.ANIMALS);
+        for (let tries = 0; tries < 5; tries++) {
+            const ang = Math.random() * Math.PI * 2;
+            const r = 14 + Math.random() * 20;
+            const x = Math.floor(P.x + Math.cos(ang) * r) + 0.5;
+            const z = Math.floor(P.z + Math.sin(ang) * r) + 0.5;
+            const g = LM.world.groundAt(x, z);
+            if (g === null) continue;
+            if (LM.world.get(x, g - 1, z) !== LM.BLOCK_ID.grass) continue;
+            if (!this._free(x, g, z)) continue;
+            this.spawnAnimal(types[Math.floor(Math.random() * types.length)], x, g, z);
+            return;
+        }
+    },
+
+    // ================= COMBAT =================
+    // Monstre visé devant la caméra (cône), le plus proche
+    findTarget(origin, dir, range) {
+        let best = null, bestDist = range;
+        for (const m of this.monsters) {
+            if (m.dead) continue;
+            const p = m.group.position;
+            const s = LM.MONSTERS[m.type].size;
+            const tx = p.x - origin.x, ty = p.y + s * 1.0 - origin.y, tz = p.z - origin.z;
+            const d = Math.hypot(tx, ty, tz);
+            if (d > bestDist) continue;
+            const dot = (tx * dir.x + ty * dir.y + tz * dir.z) / (d || 1);
+            if (dot > 0.82 || (d < 1.6 && dot > 0.5)) { best = m; bestDist = d; }
+        }
+        return best;
+    },
+
+    hitMonster(m, damage, from) {
+        if (m.dead) return false;
+        m.hp -= damage;
+        m.hitFlash = 0.15;
+        this._updateHp(m);
+        if (from) {
+            const p = m.group.position;
+            const kx = p.x - from.x, kz = p.z - from.z, kl = Math.hypot(kx, kz) || 1;
+            this._move(m, kx / kl * 0.5, kz / kl * 0.5, 0);
+            m.vy = 4;
+        }
+        if (m.hp <= 0) {
+            m.dead = true;
+            m.deathTimer = 0.8;
+            m.hpSprite.visible = false;
+            return true;
+        }
+        return false;
+    },
+
+    fireArrow(origin, dir, damage) {
+        const mesh = new THREE.Mesh(this._arrowGeo, this._arrowMat);
+        mesh.position.copy(origin).addScaledVector(dir, 0.6);
+        this.scene.add(mesh);
+        this.arrows.push({ mesh, vel: dir.clone().multiplyScalar(32), life: 2.5, damage });
+    },
+
+    _updateArrows(dt, ctx) {
+        for (let i = this.arrows.length - 1; i >= 0; i--) {
+            const a = this.arrows[i];
+            a.vel.y -= 9.8 * dt;
+            a.mesh.position.addScaledVector(a.vel, dt);
+            a.mesh.lookAt(this._tmp.copy(a.mesh.position).add(a.vel));
+            a.life -= dt;
+            let done = a.life <= 0;
+            const ap = a.mesh.position;
+            if (!done) {
+                for (const m of this.monsters) {
+                    if (m.dead) continue;
+                    const p = m.group.position, s = LM.MONSTERS[m.type].size;
+                    // Boîte de collision du corps entier (et plus seulement les pieds)
+                    if (Math.abs(ap.x - p.x) < s * 0.55 && Math.abs(ap.z - p.z) < s * 0.55 && ap.y > p.y && ap.y < p.y + s * 2.1) {
+                        ctx.onArrowHit(m, a.damage);
+                        done = true;
+                        break;
+                    }
+                }
+            }
+            if (!done && LM.world.isSolid(ap.x, ap.y, ap.z)) { done = true; ctx.onArrowMiss(); }
+            if (done) { this.scene.remove(a.mesh); this.arrows.splice(i, 1); }
+        }
+    },
+};
