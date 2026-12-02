@@ -1,0 +1,10 @@
+{
+    "advertisement": {
+        "interstitial": {
+            "placementFallback": "pause_point",
+            "placements": [
+                { "id": "pause_point" }
+            ]
+        }
+    }
+}

@@ -37,6 +37,7 @@ LM.save = {
             creativeDamage: false,
             mode: 'survival',
             hintSeen: false,
+            muted: false,
         };
     },
 

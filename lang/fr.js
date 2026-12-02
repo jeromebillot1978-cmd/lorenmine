@@ -2,6 +2,7 @@
 window.LM_LANG = window.LM_LANG || {};
 LM_LANG.fr = {
     // ---- Interface générale ----
+    'ui.sound': 'Son',
     'ui.pause': 'Pause',
     'ui.close': 'Fermer',
     'ui.cancel': 'Annuler',
@@ -72,6 +73,7 @@ LM_LANG.fr = {
     'weather.storm': 'Orage',
 
     // ---- Paramètres ----
+    'settings.credits': 'Musique : « The Forest Awakes » et « Daybreak » de Tanner Helland (CC BY 4.0). Effets sonores : Kenney (CC0). Moteur 3D : three.js (MIT).',
     'settings.title': 'Paramètres',
     'settings.language': 'Langue',
     'settings.volume': 'Volume',

@@ -32,13 +32,21 @@ LM.game = {
     // =========================================================
     async boot() {
         const fill = document.getElementById('load-fill');
-        const progress = (p) => { fill.style.width = Math.round(p * 100) + '%'; return new Promise(r => requestAnimationFrame(() => r())); };
-        await progress(0.1);
-        LM.i18n.set('en');
-        await LM.platform.init();
+        // Ordre imposé par Playgama : Bridge initialisé (rien du jeu n'est affiché),
+        // puis chargement avec progression, puis game_ready sur la première image jouable.
+        await LM.platform.init(Object.values(LM.save.KEYS));
+        document.body.classList.remove('booting');
+        const progress = (p) => {
+            fill.style.width = Math.round(p * 100) + '%';
+            LM.platform.progress(p);
+            return new Promise(r => requestAnimationFrame(() => r()));
+        };
+        await progress(0.05);
         LM.platform.loadingStart();
         this.settings = LM.save.loadSettings();
         LM.i18n.set(LM.i18n.detect(this.settings.lang, LM.platform.locale));
+        await progress(0.1);
+        await LM.audio.preload((f) => { fill.style.width = Math.round((0.1 + f * 0.25) * 100) + '%'; LM.platform.progress(0.1 + f * 0.25); });
         await progress(0.35);
 
         if (!this._initRenderer()) return;
@@ -50,8 +58,10 @@ LM.game = {
         LM.input.init(this.renderer.domElement);
         this._bindInput();
         this._bindButtons();
-        LM.platform.onAdStart = () => { LM.audio.setMuted(true); LM.input.releaseAll(); };
-        LM.platform.onAdEnd = () => { LM.audio.setMuted(false); };
+        // Pause imposée par la plateforme (pub, onglet caché…) : jeu figé, son coupé, sauvegarde.
+        LM.platform.onAdStart = () => { LM.input.releaseAll(); LM.input.exitLock(); LM.audio.refresh(); this.saveAll(); LM.platform.storage.flush(); };
+        LM.platform.onAdEnd = () => { LM.audio.refresh(); };
+        LM.platform.onAudioChange = () => LM.audio.refresh();
         this.setTouchMode(LM.platform.isTouch);
         await progress(0.6);
 
@@ -63,11 +73,13 @@ LM.game = {
         document.getElementById('screen-loading').classList.add('hidden');
         LM.platform.loadingStop();
         this.started = true;
+        // Première image jouable à l'écran : on prévient la plateforme.
+        requestAnimationFrame(() => requestAnimationFrame(() => LM.platform.gameReady()));
         if (LM.save.migratedNow) setTimeout(() => LM.ui.toast(LM.t('msg.migrated'), 'gold'), 800);
 
         window.addEventListener('resize', () => this._onResize());
-        window.addEventListener('pagehide', () => this.saveAll());
-        document.addEventListener('visibilitychange', () => { if (document.hidden) this.saveAll(); });
+        window.addEventListener('pagehide', () => { this.saveAll(); LM.platform.storage.flush(); });
+        document.addEventListener('visibilitychange', () => { if (document.hidden) { this.saveAll(); LM.platform.storage.flush(); } });
         this.clock = new THREE.Clock();
         this._loop();
     },
@@ -258,6 +270,7 @@ LM.game = {
     applySettings() {
         const s = this.settings;
         LM.audio.setVolume(s.volume);
+        LM.audio.setMuted(!!s.muted);
         const dpr = window.devicePixelRatio || 1;
         const ratio = s.quality === 'low' ? Math.min(dpr, 1) * 0.8 : s.quality === 'high' ? Math.min(dpr, 2) : Math.min(dpr, 1.25);
         if (this.renderer) this.renderer.setPixelRatio(ratio);
@@ -347,12 +360,9 @@ LM.game = {
 
     _onKey(code) {
         const ui = LM.ui;
-        if (code === 'Escape') {
-            if (ui.isOpen('panel-pause')) this.resume();
-            else if (ui.openPanel && !ui.isOpen('screen-death')) ui.close();
-            else if (this.touchMode || LM.input.dragLook) this.openPause();
-            return;
-        }
+        // Échap n'est pas utilisée par le jeu (le navigateur s'en sert pour quitter le plein écran).
+        // Quand il libère la souris, l'événement « unlock » ouvre le menu pause.
+        if (code === 'Escape') return;
         if (code === 'KeyP') { if (ui.isOpen('panel-pause')) this.resume(); else if (!ui.openPanel) this.openPause(); return; }
         if (code === 'KeyE') { this.toggleBag(); return; }
         if (code === 'KeyB') { if (ui.isOpen('panel-shop')) ui.close(); else this.tryOpenShop(true); return; }
@@ -372,6 +382,14 @@ LM.game = {
     _bindButtons() {
         const $ = (id) => document.getElementById(id);
         $('btn-pause').addEventListener('click', () => this.openPause());
+        $('btn-sound').addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.settings.muted = !this.settings.muted;
+            LM.audio._unlocked = true;
+            LM.audio.setMuted(this.settings.muted);
+            LM.save.saveSettings(this.settings);
+            LM.audio.play('click');
+        });
         $('btn-resume').addEventListener('click', () => this.resume());
         $('btn-settings').addEventListener('click', () => { LM.ui.bindSettings(); LM.ui.open('panel-settings'); });
         $('btn-controls').addEventListener('click', () => { LM.ui.renderControls(); LM.ui.open('panel-controls'); });

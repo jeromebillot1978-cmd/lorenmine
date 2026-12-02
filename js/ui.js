@@ -11,6 +11,9 @@ LM.ui = {
     _toastTimers: [],
     _minimapColors: new Map(),
     _shopTab: 'sell',
+    _lastNight: null,
+    ICON_SUN: '<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>',
+    ICON_MOON: '<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></svg>',
 
     init() {
         // Icônes pixel dans tout le HTML
@@ -145,7 +148,7 @@ LM.ui = {
             [this.moveKeys(), 'hint.move'], ['hint.mouse', 'hint.look'], ['hint.holdLeft', 'hint.mine'], ['hint.right', 'hint.place'],
             [this.keyLabel('Space'), 'hint.jump'], ['1–9 / ' + LM.t('hint.wheel'), 'ctl.select'], [this.keyLabel('KeyE'), 'hint.bag'],
             [this.keyLabel('KeyR'), 'ctl.weapon'], [this.keyLabel('KeyB'), 'ctl.shop'], [this.keyLabel('KeyH'), 'ctl.home'],
-            [this.keyLabel('KeyT'), 'ctl.torch'], [this.keyLabel('KeyF'), 'ctl.fly'], ['Shift', 'ctl.down'], ['Esc / ' + this.keyLabel('KeyP'), 'ctl.pause'],
+            [this.keyLabel('KeyT'), 'ctl.torch'], [this.keyLabel('KeyF'), 'ctl.fly'], ['Shift', 'ctl.down'], [this.keyLabel('KeyP'), 'ctl.pause'],
         ];
         for (const [k, v] of rows) {
             const li = document.createElement('li');
@@ -186,7 +189,7 @@ LM.ui = {
         const totalMin = Math.floor(dayTime * 24 * 60);
         const h = Math.floor(totalMin / 60), m = totalMin % 60;
         this.$('time-value').textContent = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
-        this.$('time-icon').textContent = isNight ? '☾' : '☀';
+        if (this._lastNight !== isNight) { this._lastNight = isNight; this.$('time-icon').innerHTML = isNight ? this.ICON_MOON : this.ICON_SUN; }
         this.$('chip-time').classList.toggle('night', isNight);
     },
     setMiningProgress(p) {
