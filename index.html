@@ -1,155 +1,217 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
+    <script src="https://bridge.playgama.com/v2/stable/playgama-bridge.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>LorenMine - Jeu Sandbox Voxel Gratuit</title>
-
-    <meta name="description" content="Explorez, construisez et survivez dans LorenMine, un jeu sandbox voxel gratuit inspiré de Minecraft.">
-    <meta name="theme-color" content="#4CAF50">
-    <meta name="author" content="LorenMine">
-    <meta name="robots" content="index, follow">
-
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="LorenMine">
-    <meta property="og:url" content="https://lorenmine.vercel.app/">
-    <meta property="og:title" content="LorenMine - Jeu Sandbox Voxel Gratuit">
-    <meta property="og:description" content="Explorez, construisez et survivez dans LorenMine, un jeu sandbox voxel gratuit inspiré de Minecraft.">
-    <meta property="og:image" content="https://lorenmine.vercel.app/lorenmine.png">
-    <meta property="og:image:secure_url" content="https://lorenmine.vercel.app/lorenmine.png">
-    <meta property="og:image:type" content="image/png">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="Aperçu du jeu LorenMine avec des blocs voxel et un paysage">
-
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:site" content="@lorenmine">
-    <meta name="twitter:title" content="LorenMine - Jeu Sandbox Voxel Gratuit">
-    <meta name="twitter:description" content="Explorez, construisez et survivez dans LorenMine, un jeu sandbox voxel gratuit inspiré de Minecraft.">
-    <meta name="twitter:image" content="https://lorenmine.vercel.app/lorenmine.png">
-
-    <link rel="icon" type="image/png" href="/lorenmine.png">
-    <link rel="apple-touch-icon" href="/lorenmine.png">
-
-    <link rel="stylesheet" href="style.css">
+    <title>LorenMine</title>
+    <meta name="theme-color" content="#1b1430">
+    <link rel="icon" type="image/png" href="favicon.png">
+        <link rel="stylesheet" href="style.css">
 </head>
-<body>
-    <div id="crosshair">+</div>
+<body class="is-loading booting">
 
-    <div id="selected-block-info"><span id="selected-block-name">🌍 Terre</span></div>
-
-    <div id="hud-left">
-        <div id="mode-indicator">Vol ✈️</div>
-        <div id="speed-indicator">Vitesse : <span id="speed-value">1</span></div>
-        <div id="time-indicator">🕐 <span id="time-value">06:00</span></div>
-        <div id="weather-indicator">☀️ Clair</div>
-    </div>
-
-    <div id="hud-right">
-        <div id="fps-counter">FPS : --</div>
-        <div id="chunk-counter">Chunks : --</div>
-        <div id="draw-counter">Draws : --</div>
-        <div id="monster-counter">Monstres : 0</div>
-    </div>
-
-    <div id="survival-hud">
-        <div class="survival-item"><span class="ico">💀</span><span id="kills-value">0</span></div>
-        <div class="survival-item"><span class="ico">🪙</span><span id="coins-value">0</span></div>
-    </div>
-
-    <div id="health-bar-container">
-        <div id="health-bar-fill"></div>
-        <div id="health-text">❤️ 20 / 20</div>
-    </div>
-
-    <div id="weapon-hud">
-        <div id="weapon-icon">🗡️</div>
-        <div id="weapon-info">
-            <div id="weapon-name">Épée en bois</div>
-            <div id="weapon-durability-bar"><div id="weapon-durability-fill"></div></div>
+    <!-- ================= HUD ================= -->
+    <div id="hud">
+        <div id="quest-card" class="hud-card">
+            <img id="quest-icon" alt="">
+            <div id="quest-body">
+                <div id="quest-title"></div>
+                <div id="quest-text"></div>
+                <div class="bar"><div id="quest-fill"></div></div>
+            </div>
         </div>
-        <div id="ammo-info" style="display:none;">🪶 <span id="ammo-count">0</span></div>
-    </div>
 
-    <div id="minimap-container">
-        <canvas id="minimap" width="160" height="160"></canvas>
-        <div id="minimap-coords">0, 0</div>
-    </div>
-
-    <div id="floating-messages"></div>
-    <div id="particles-layer"></div>
-
-    <div id="top-buttons">
-        <button id="btn-day" class="ui-btn" title="Jour">☀️</button>
-        <button id="btn-night" class="ui-btn" title="Nuit">🌙</button>
-        <button id="btn-cycle" class="ui-btn" title="Cycle">🔄</button>
-        <button id="btn-weather" class="ui-btn" title="Météo">🌧️</button>
-        <button id="btn-settings" class="ui-btn" title="Paramètres">⚙️</button>
-    </div>
-
-    <div id="help">
-        <p><b>ZQSD</b> déplacement · <b>Espace/Shift</b> monter/descendre · <b>Souris</b> regarder</p>
-        <p><b>Clic G</b> attaque/casser · <b>Clic D</b> placer/tirer · <b>E</b> inventaire · <b>F</b> vol · <b>T</b> torche</p>
-    </div>
-
-    <div id="hotbar"></div>
-
-    <!-- Joystick mobile -->
-    <div id="joystick-container">
-        <div id="joystick-base"><div id="joystick-knob"></div></div>
-    </div>
-
-    <!-- Boutons mobiles -->
-    <div id="mobile-buttons">
-        <button id="mb-attack" class="mobile-btn" title="Attaquer">⚔️</button>
-        <button id="mb-place" class="mobile-btn" title="Placer">🧱</button>
-        <button id="mb-jump" class="mobile-btn" title="Sauter">⬆️</button>
-        <button id="mb-descend" class="mobile-btn" title="Descendre">⬇️</button>
-        <button id="mb-inventory" class="mobile-btn" title="Inventaire">🎒</button>
-        <button id="mb-fly" class="mobile-btn" title="Vol">✈️</button>
-    </div>
-
-    <div id="inventory" class="panel">
-        <h2>Inventaire</h2>
-        <div id="inventory-tabs">
-            <button class="inv-tab active" data-tab="blocks">🧱 Blocs</button>
-            <button class="inv-tab" data-tab="weapons">⚔️ Armes</button>
+        <div id="top-right">
+            <div id="chip-coins" class="chip"><img class="ico" data-icon="coin" alt=""><span id="coins-value">0</span></div>
+            <div id="chip-time" class="chip"><span id="time-icon"><svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg></span><span id="time-value">06:00</span></div>
+            <button id="btn-sound" class="icon-btn" data-i18n-aria="ui.sound" data-i18n-title="ui.sound"><svg class="svg-ico snd-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg><svg class="svg-ico snd-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l5 6M21 9l-5 6"/></svg></button>
+            <button id="btn-pause" class="icon-btn" data-i18n-aria="ui.pause" data-i18n-title="ui.pause"><span class="pause-bars"></span></button>
         </div>
-        <div id="inventory-grid"></div>
-        <p class="panel-hint">Cliquez sur un item · E pour fermer</p>
-    </div>
 
-    <div id="settings-panel" class="panel">
-        <h2>⚙️ Paramètres</h2>
-        <div class="setting-row"><label>Vitesse marche</label><input type="range" id="speed-walk" min="1" max="20" step="1" value="5"><span id="speed-walk-val">5</span></div>
-        <div class="setting-row"><label>Vitesse vol</label><input type="range" id="speed-fly" min="1" max="20" step="1" value="14"><span id="speed-fly-val">14</span></div>
-        <div class="setting-row"><label>Distance affichage</label><input type="range" id="render-distance" min="48" max="320" step="16" value="128"><span id="render-distance-val">128</span></div>
-        <div class="setting-row"><label>Animaux max</label><input type="range" id="max-animals" min="0" max="40" step="2" value="16"><span id="max-animals-val">16</span></div>
-        <div class="setting-row"><label>Monstres max</label><input type="range" id="max-monsters" min="0" max="20" step="1" value="8"><span id="max-monsters-val">8</span></div>
-        <div class="setting-row"><label>Qualité</label><select id="quality-select"><option value="low">Basse</option><option value="medium" selected>Moyenne</option><option value="high">Haute</option></select></div>
-        <div class="setting-row checkbox-row"><label>Ombres</label><input type="checkbox" id="chk-shadows" checked></div>
-        <div class="setting-row checkbox-row"><label>Cycle jour/nuit</label><input type="checkbox" id="chk-cycle" checked></div>
-        <div class="setting-row checkbox-row"><label>Afficher FPS</label><input type="checkbox" id="chk-fps" checked></div>
-        <div class="setting-row checkbox-row"><label>Mode survie</label><input type="checkbox" id="chk-survival" checked></div>
-        <div class="setting-row checkbox-row"><label>Météo auto</label><input type="checkbox" id="chk-weather" checked></div>
-        <div class="settings-actions">
-            <button id="btn-reset-world" class="ui-btn danger">🗑️ Réinitialiser</button>
-            <button id="btn-close-settings" class="ui-btn">Fermer</button>
+        <div id="minimap-wrap">
+            <canvas id="minimap" width="128" height="128"></canvas>
+            <div id="minimap-coords">0, 0, 0</div>
+        </div>
+
+        <div id="crosshair">
+            <svg viewBox="0 0 40 40" aria-hidden="true">
+                <circle id="mine-ring-bg" cx="20" cy="20" r="14"></circle>
+                <circle id="mine-ring" cx="20" cy="20" r="14"></circle>
+                <path d="M20 13v14M13 20h14" class="cross"></path>
+            </svg>
+        </div>
+
+        <div id="bottom-center">
+            <div id="item-name"></div>
+            <div id="status-row">
+                <div id="health" class="meter"><img class="ico" data-icon="heart" alt=""><div class="bar"><div id="health-fill"></div></div><span id="health-text">20</span></div>
+                <div id="pack" class="meter"><img class="ico" data-icon="backpack" alt=""><div class="bar"><div id="pack-fill"></div></div><span id="pack-text">0/120</span></div>
+                <div id="weapon-chip" class="meter"><img id="weapon-icon" class="ico" alt=""><span id="ammo-text"></span></div>
+            </div>
+            <div id="hotbar"></div>
+        </div>
+
+        <div id="toasts"></div>
+        <div id="prompt"></div>
+        <div id="fps"></div>
+        <div id="damage-flash"></div>
+
+        <div id="hint-overlay">
+            <div id="hint-title" data-i18n="hint.title"></div>
+            <ul id="hint-list"></ul>
+            <button id="hint-close" class="btn small" data-i18n="ui.gotIt"></button>
         </div>
     </div>
 
-    <div id="game-over">
-        <h1>💀 GAME OVER</h1>
-        <p id="game-over-stats">Vous avez été terrassé...</p>
-        <div class="game-over-actions">
-            <button id="btn-restart" class="ui-btn">🔄 Recommencer</button>
-            <button id="btn-menu" class="ui-btn">🏠 Menu</button>
+    <!-- ================= Commandes tactiles ================= -->
+    <div id="touch-controls">
+        <div id="joystick"><div id="joystick-knob"></div></div>
+        <div id="touch-buttons">
+            <button id="tb-action" class="tbtn big" data-i18n-aria="touch.mine"><img data-icon="wooden_pickaxe" alt=""></button>
+            <button id="tb-place" class="tbtn" data-i18n-aria="touch.place"><span class="tb-place-ico"></span></button>
+            <button id="tb-jump" class="tbtn" data-i18n-aria="touch.jump"><span class="arrow-up"></span></button>
+            <button id="tb-down" class="tbtn creative-only" data-i18n-aria="touch.down"><span class="arrow-down"></span></button>
+            <button id="tb-weapon" class="tbtn small" data-i18n-aria="touch.weapon"><img id="tb-weapon-icon" alt=""></button>
+            <button id="tb-bag" class="tbtn small" data-i18n-aria="touch.bag"><img data-icon="backpack" alt=""></button>
+            <button id="tb-fly" class="tbtn small creative-only" data-i18n-aria="touch.fly"><span class="fly-ico"><svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 15c4 0 9-2 12-8 1 3 0 6-2 8 2 0 4-1 6-3-1 4-5 7-10 7-3 0-5-1-6-4z"/></svg></span></button>
+            <button id="tb-shop" class="tbtn small" data-i18n-aria="touch.shop"><img data-icon="coin" alt=""></button>
         </div>
     </div>
 
-    <div id="overlay"></div>
+    <!-- Clic pour jouer (PC : capture de la souris) -->
+    <div id="click-to-play" class="overlay">
+        <div class="ctp-box">
+            <div class="ctp-title" data-i18n="ui.clickToPlay"></div>
+            <div class="ctp-sub" data-i18n="ui.clickToPlaySub"></div>
+        </div>
+    </div>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="script.js"></script>
+    <!-- ================= Panneaux ================= -->
+    <div id="panel-bag" class="panel">
+        <div class="panel-head"><h2 data-i18n="bag.title"></h2><button class="close-btn" data-close data-i18n-aria="ui.close">×</button></div>
+        <div class="panel-body">
+            <div id="bag-capacity"></div>
+            <h3 data-i18n="bag.equipment"></h3>
+            <div id="bag-equipment" class="grid"></div>
+            <h3 data-i18n="bag.items"></h3>
+            <div id="bag-items" class="grid"></div>
+            <div id="bag-actions"><button id="btn-home" class="btn" data-i18n="bag.home"></button></div>
+        </div>
+    </div>
+
+    <div id="panel-shop" class="panel">
+        <div class="panel-head"><h2 data-i18n="shop.title"></h2><button class="close-btn" data-close data-i18n-aria="ui.close">×</button></div>
+        <div class="tabs">
+            <button class="tab active" data-tab="sell" data-i18n="shop.tabSell"></button>
+            <button class="tab" data-tab="upgrades" data-i18n="shop.tabUpgrades"></button>
+            <button class="tab" data-tab="gear" data-i18n="shop.tabGear"></button>
+        </div>
+        <div class="panel-body"><div id="shop-content"></div></div>
+    </div>
+
+    <div id="panel-pause" class="panel">
+        <div class="panel-head"><h2 data-i18n="pause.title"></h2></div>
+        <div class="panel-body menu">
+            <button id="btn-resume" class="btn primary" data-i18n="pause.resume"></button>
+            <div id="mode-row">
+                <span data-i18n="pause.mode"></span>
+                <div class="seg">
+                    <button id="btn-mode-survival" class="seg-btn" data-i18n="mode.survival"></button>
+                    <button id="btn-mode-creative" class="seg-btn" data-i18n="mode.creative"></button>
+                </div>
+            </div>
+            <div id="creative-tools" class="creative-only">
+                <span data-i18n="pause.creativeTools"></span>
+                <div class="seg">
+                    <button id="btn-day" class="seg-btn" data-i18n="creative.day"></button>
+                    <button id="btn-night" class="seg-btn" data-i18n="creative.night"></button>
+                    <button id="btn-cycle" class="seg-btn" data-i18n="creative.cycle"></button>
+                    <button id="btn-weather" class="seg-btn" data-i18n="creative.weather"></button>
+                </div>
+            </div>
+            <button id="btn-settings" class="btn"><svg class="svg-ico btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span data-i18n="pause.settings"></span></button>
+            <button id="btn-controls" class="btn" data-i18n="pause.controls"></button>
+            <button id="btn-stats" class="btn" data-i18n="pause.stats"></button>
+            <button id="btn-reset" class="btn danger" data-i18n="pause.reset"></button>
+            <div class="version">LorenMine <span id="version"></span> · Jercat</div>
+        </div>
+    </div>
+
+    <div id="panel-settings" class="panel">
+        <div class="panel-head"><h2 data-i18n="settings.title"></h2><button class="close-btn" data-close data-i18n-aria="ui.close">×</button></div>
+        <div class="panel-body">
+            <div class="row"><label><svg class="svg-ico lbl-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span data-i18n="settings.language"></span></label>
+                <div class="seg"><button class="seg-btn" data-lang="en">English</button><button class="seg-btn" data-lang="fr">Français</button></div></div>
+            <div class="row"><label for="set-volume" data-i18n="settings.volume"></label><input type="range" id="set-volume" min="0" max="100" step="5"><span id="set-volume-val"></span></div>
+            <div class="row"><label for="set-sens" data-i18n="settings.sensitivity"></label><input type="range" id="set-sens" min="1" max="20" step="1"><span id="set-sens-val"></span></div>
+            <div class="row"><label for="set-distance" data-i18n="settings.distance"></label><input type="range" id="set-distance" min="48" max="192" step="16"><span id="set-distance-val"></span></div>
+            <div class="row"><label for="set-quality" data-i18n="settings.quality"></label>
+                <select id="set-quality"><option value="low" data-i18n="settings.low"></option><option value="medium" data-i18n="settings.medium"></option><option value="high" data-i18n="settings.high"></option></select></div>
+            <div class="row creative-only"><label for="set-fly" data-i18n="settings.flySpeed"></label><input type="range" id="set-fly" min="4" max="24" step="1"><span id="set-fly-val"></span></div>
+            <div class="row creative-only"><label for="set-damage" data-i18n="settings.creativeDamage"></label><input type="checkbox" id="set-damage"></div>
+            <div class="row"><label for="set-fps" data-i18n="settings.showFps"></label><input type="checkbox" id="set-fps"></div>
+            <p class="credits" data-i18n="settings.credits"></p>
+        </div>
+    </div>
+
+    <div id="panel-controls" class="panel">
+        <div class="panel-head"><h2 data-i18n="pause.controls"></h2><button class="close-btn" data-close data-i18n-aria="ui.close">×</button></div>
+        <div class="panel-body"><ul id="controls-list" class="keys"></ul></div>
+    </div>
+
+    <div id="panel-stats" class="panel">
+        <div class="panel-head"><h2 data-i18n="pause.stats"></h2><button class="close-btn" data-close data-i18n-aria="ui.close">×</button></div>
+        <div class="panel-body"><ul id="stats-list" class="keys"></ul></div>
+    </div>
+
+    <div id="dialog-confirm" class="panel dialog">
+        <div class="panel-body">
+            <p id="confirm-text"></p>
+            <div class="dialog-actions">
+                <button id="confirm-cancel" class="btn" data-i18n="ui.cancel"></button>
+                <button id="confirm-ok" class="btn danger" data-i18n="ui.confirm"></button>
+            </div>
+        </div>
+    </div>
+
+    <div id="screen-death" class="panel dialog">
+        <div class="panel-body center">
+            <h1 data-i18n="death.title"></h1>
+            <p id="death-text"></p>
+            <button id="btn-respawn" class="btn primary" data-i18n="death.respawn"></button>
+        </div>
+    </div>
+
+    <div id="screen-loading">
+        <div class="logo">Loren<span>Mine</span></div>
+        <div class="tagline" data-i18n="loading.tagline">Mine deeper.</div>
+        <div class="load-bar"><div id="load-fill"></div></div>
+    </div>
+
+    <div id="screen-error" class="overlay">
+        <div class="ctp-box">
+            <div class="ctp-title" data-i18n="error.title"></div>
+            <div class="ctp-sub" data-i18n="error.webgl"></div>
+        </div>
+    </div>
+
+    <div id="modal-backdrop"></div>
+
+    <script src="lib/three.min.js"></script>
+    <script src="lang/en.js"></script>
+    <script src="lang/fr.js"></script>
+    <script src="js/config.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/platform.js"></script>
+    <script src="js/audio.js"></script>
+    <script src="js/textures.js"></script>
+    <script src="js/world.js"></script>
+    <script src="js/player.js"></script>
+    <script src="js/entities.js"></script>
+    <script src="js/save.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/input.js"></script>
+    <script src="js/game.js"></script>
 </body>
 </html>

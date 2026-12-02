@@ -1,0 +1,575 @@
+// ============================================================
+// LorenMine — monde voxel : génération, zones (chunks), maillage, ciblage
+// Convention : le bloc (x, y, z) occupe le cube [x, x+1] × [y, y+1] × [z, z+1].
+// (L'ancienne version dessinait les blocs centrés : c'était la cause
+//  du mauvais ciblage et des collisions décalées.)
+// ============================================================
+'use strict';
+
+(function () {
+    const C = LM.CFG;
+    const CS = C.CHUNK;
+    const YMIN = C.Y_MIN;
+    const YH = C.Y_MAX - C.Y_MIN + 1;          // hauteur stockée
+    const LAYER = CS * CS;
+    const idx = (lx, y, lz) => (y - YMIN) * LAYER + lz * CS + lx;
+    const ID = LM.BLOCK_ID;
+    const B = LM.BLOCKS;
+
+    // ---------------- Bruit (identique à la version d'origine pour garder le même relief) ----------------
+    function hash2(x, z, seed) {
+        let h = (x | 0) * 374761393 + (z | 0) * 668265263 + seed * 1274126177;
+        h = (h ^ (h >> 13)) * 1274126177;
+        return ((h ^ (h >> 16)) >>> 0) / 4294967295;
+    }
+    function hash3(x, y, z, seed) {
+        let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(z | 0, 1440662683) ^ Math.imul(seed | 0, 1274126177);
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        h ^= h >>> 16;
+        return (h >>> 0) / 4294967295;
+    }
+    function valueNoise(x, z, seed) {
+        const xi = Math.floor(x), zi = Math.floor(z);
+        const xf = x - xi, zf = z - zi;
+        const tl = hash2(xi, zi, seed), tr = hash2(xi + 1, zi, seed);
+        const bl = hash2(xi, zi + 1, seed), br = hash2(xi + 1, zi + 1, seed);
+        const u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
+        return (tl * (1 - u) + tr * u) * (1 - v) + (bl * (1 - u) + br * u) * v;
+    }
+    function fbm(x, z, seed, octaves = 4) {
+        let value = 0, amp = 1, freq = 1, total = 0;
+        for (let i = 0; i < octaves; i++) {
+            value += valueNoise(x * freq, z * freq, seed + i * 31) * amp;
+            total += amp; amp *= 0.5; freq *= 2;
+        }
+        return value / total;
+    }
+    function getBiome(x, z) {
+        const b = fbm(x * 0.008, z * 0.008, C.SEED + 5000, 3);
+        if (b < 0.35) return 'plains';
+        if (b < 0.55) return 'forest';
+        if (b < 0.75) return 'hills';
+        return 'mountains';
+    }
+    function terrainHeight(x, z) {
+        const biome = getBiome(x, z);
+        const base = fbm(x * 0.02, z * 0.02, C.SEED, 4);
+        const detail = fbm(x * 0.08, z * 0.08, C.SEED + 200, 3);
+        const hillsF = fbm(x * 0.01, z * 0.01, C.SEED + 900, 2);
+        let h;
+        switch (biome) {
+            case 'plains': h = 4 + base * 4 + detail * 1.5; break;
+            case 'forest': h = 5 + base * 6 + detail * 2; break;
+            case 'hills': h = 6 + base * 12 + hillsF * 8 + detail * 2; break;
+            case 'mountains': h = 10 + base * 22 + hillsF * 15 + detail * 3; break;
+            default: h = 5 + base * 6;
+        }
+        return Math.max(1, Math.floor(h));
+    }
+    function isWater(x, z, h) {
+        const r = fbm(x * 0.015, z * 0.015, C.SEED + 777, 3);
+        return h <= 3 || (r < 0.32 && h < 6);
+    }
+
+    // ---------------- Faces (coins dans [0,1], sens anti-horaire vu de l'extérieur) ----------------
+    const FACES = [
+        { n: [0, 1, 0],  axis: 1, tile: 'top',    shade: 1.0,  c: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]] },
+        { n: [0, -1, 0], axis: 1, tile: 'bottom', shade: 0.5,  c: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]] },
+        { n: [1, 0, 0],  axis: 0, tile: 'side',   shade: 0.8,  c: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]] },
+        { n: [-1, 0, 0], axis: 0, tile: 'side',   shade: 0.8,  c: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]] },
+        { n: [0, 0, 1],  axis: 2, tile: 'side',   shade: 0.68, c: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] },
+        { n: [0, 0, -1], axis: 2, tile: 'side',   shade: 0.68, c: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] },
+    ];
+    const FACE_UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    const AO_LEVELS = [0.42, 0.62, 0.8, 1.0];
+
+    function tileFor(def, which) { return def.tex.all || def.tex[which] || def.tex.side; }
+
+    class MeshBuilder {
+        constructor() { this.pos = []; this.nor = []; this.col = []; this.uv = []; this.ind = []; this.n = 0; }
+        face(x, y, z, f, uvRect, ao, light) {
+            const base = this.n;
+            for (let i = 0; i < 4; i++) {
+                const c = f.c[i];
+                this.pos.push(x + c[0], y + c[1], z + c[2]);
+                this.nor.push(f.n[0], f.n[1], f.n[2]);
+                const k = f.shade * (ao ? AO_LEVELS[ao[i]] : 1) * light;
+                this.col.push(k, k, k);
+                this.uv.push(FACE_UV[i][0] ? uvRect[2] : uvRect[0], FACE_UV[i][1] ? uvRect[3] : uvRect[1]);
+            }
+            // Diagonale choisie selon l'occlusion (évite les dégradés de travers)
+            if (ao && ao[0] + ao[2] < ao[1] + ao[3]) this.ind.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
+            else this.ind.push(base, base + 1, base + 2, base, base + 2, base + 3);
+            this.n += 4;
+        }
+        // Torche : deux plans en croix (une seule torche vue de partout)
+        cross(x, y, z, uvRect) {
+            const quads = [
+                [[0.15, 0, 0.15], [0.85, 0, 0.85], [0.85, 1, 0.85], [0.15, 1, 0.15]],
+                [[0.15, 0, 0.85], [0.85, 0, 0.15], [0.85, 1, 0.15], [0.15, 1, 0.85]],
+            ];
+            for (const q of quads) {
+                const base = this.n;
+                for (let i = 0; i < 4; i++) {
+                    this.pos.push(x + q[i][0], y + q[i][1], z + q[i][2]);
+                    this.nor.push(0, 1, 0);
+                    this.col.push(1, 1, 1);
+                    this.uv.push(FACE_UV[i][0] ? uvRect[2] : uvRect[0], FACE_UV[i][1] ? uvRect[3] : uvRect[1]);
+                }
+                this.ind.push(base, base + 1, base + 2, base, base + 2, base + 3);
+                this.n += 4;
+            }
+        }
+        geometry() {
+            if (this.n === 0) return null;
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+            g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+            g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+            g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+            g.setIndex(this.ind);
+            g.computeBoundingSphere();
+            return g;
+        }
+    }
+
+    LM.world = {
+        scene: null,
+        mode: 'survival',
+        chunks: new Map(),
+        mods: new Map(),             // clé de zone → Map(clé de bloc → id)
+        materials: null,
+        renderDistance: 96,
+        base: null,                  // { x, y, z } position du comptoir (mode Survival)
+        _heightCache: new Map(),
+        _queue: [],
+        _queueCenter: null,
+        _dirty: new Set(),
+
+        hash2, hash3, fbm, getBiome, terrainHeight, isWater,
+
+        chunkKey(cx, cz) { return cx + ',' + cz; },
+        blockKey(x, y, z) { return x + ',' + y + ',' + z; },
+
+        // Mode Survival : le sol est 20 blocs plus haut pour laisser de la profondeur à miner
+        // (le mode Creative garde exactement le relief de l'ancien monde).
+        heightOffset: 0,
+        surfaceHeight(x, z) { return this._height(x, z); },
+
+        init(scene, mode, savedMods) {
+            this.scene = scene;
+            this.mode = mode;
+            this.base = null;
+            const offset = mode === 'survival' ? 20 : 0;
+            if (offset !== this.heightOffset) this._heightCache.clear();
+            this.heightOffset = offset;
+            this.importMods(savedMods || {});
+            if (!this.materials) {
+                const map = LM.tex.texture;
+                this.materials = {
+                    opaque: new THREE.MeshLambertMaterial({ map, vertexColors: true }),
+                    cutout: new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }),
+                    glass: new THREE.MeshLambertMaterial({ map, vertexColors: true, transparent: true, depthWrite: false }),
+                    torch: new THREE.MeshBasicMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide }),
+                };
+            }
+            if (mode === 'survival') this._computeBase();
+        },
+
+        // Efface toutes les zones chargées (changement de mode, réinitialisation)
+        clear() {
+            for (const ch of Array.from(this.chunks.values())) this._unload(ch);
+            this.chunks.clear();
+            this._queue = [];
+            this._queueCenter = null;
+            this._dirty.clear();
+        },
+
+        // ---------------- Modifications du joueur (sauvegarde compatible v8) ----------------
+        importMods(flat) {
+            this.mods = new Map();
+            for (const k in flat) {
+                const v = flat[k];
+                const parts = k.split(',');
+                if (parts.length !== 3) continue;
+                const x = +parts[0], y = +parts[1], z = +parts[2];
+                if (!Number.isFinite(x + y + z)) continue;
+                const id = v === null ? 0 : ID[v];
+                if (id === undefined) continue;
+                this._putMod(x, y, z, id);
+            }
+        },
+        exportMods() {
+            const out = {};
+            for (const m of this.mods.values()) for (const [k, id] of m) out[k] = id === 0 ? null : B[id].key;
+            return out;
+        },
+        modCount() { let n = 0; for (const m of this.mods.values()) n += m.size; return n; },
+        _putMod(x, y, z, id) {
+            const ck = this.chunkKey(Math.floor(x / CS), Math.floor(z / CS));
+            let m = this.mods.get(ck);
+            if (!m) { m = new Map(); this.mods.set(ck, m); }
+            m.set(this.blockKey(x, y, z), id);
+        },
+
+        // ---------------- Base du marchand (mode Survival) ----------------
+        _computeBase() {
+            const h = this._height(0, 0);
+            this.base = { x: 0, y: h + 1, z: -1, floor: h };
+        },
+
+        // ---------------- Génération d'une zone ----------------
+        _height(x, z) {
+            const k = x + ',' + z;
+            let h = this._heightCache.get(k);
+            if (h === undefined) {
+                if (this._heightCache.size > 60000) this._heightCache.clear();
+                h = terrainHeight(x, z);
+                this._heightCache.set(k, h);
+            }
+            return h + this.heightOffset;
+        },
+
+        _generate(cx, cz) {
+            const data = new Uint8Array(LAYER * YH);
+            const bx = cx * CS, bz = cz * CS;
+            let yHi = 0;
+            const set = (lx, y, lz, id, onlyIfAir) => {
+                if (lx < 0 || lz < 0 || lx >= CS || lz >= CS || y < YMIN || y > C.Y_MAX) return;
+                const i = idx(lx, y, lz);
+                if (onlyIfAir && data[i]) return;
+                data[i] = id;
+                if (id && y > yHi) yHi = y;
+            };
+            for (let lz = 0; lz < CS; lz++) {
+                for (let lx = 0; lx < CS; lx++) {
+                    const x = bx + lx, z = bz + lz;
+                    const h = this._height(x, z);
+                    const raw = h - this.heightOffset;          // relief d'origine (biomes, eau, neige)
+                    const water = isWater(x, z, raw);
+                    set(lx, 0, lz, ID.bedrock);
+                    for (let y = 1; y <= h; y++) {
+                        let id;
+                        if (y === h) {
+                            if (water) id = ID.sand;
+                            else if (raw > 34) id = ID.snow;
+                            else if (raw > 25) id = ID.stone;
+                            else if (raw < 5) id = ID.sand;
+                            else id = ID.grass;
+                        } else if (y >= h - 2) id = ID.dirt;
+                        else id = this._oreAt(x, y, z) || ID.stone;
+                        set(lx, y, lz, id);
+                    }
+                }
+            }
+            // Arbres : on parcourt aussi les bords voisins pour ne plus couper les arbres
+            for (let tz = bz - 2; tz < bz + CS + 2; tz++) {
+                for (let tx = bx - 2; tx < bx + CS + 2; tx++) {
+                    if (getBiome(tx, tz) !== 'forest') continue;
+                    if (hash2(tx, tz, C.SEED + 9999) >= 0.02) continue;
+                    const h = this._height(tx, tz);
+                    const raw = h - this.heightOffset;
+                    if (isWater(tx, tz, raw) || raw <= 4 || raw >= 30) continue;
+                    if (this.mode === 'survival' && Math.abs(tx) <= 6 && Math.abs(tz) <= 6) continue;
+                    const trunk = 4 + Math.floor(hash2(tx, tz, 77) * 3);
+                    const lx0 = tx - bx, lz0 = tz - bz;
+                    for (let i = 1; i <= trunk; i++) set(lx0, h + i, lz0, ID.oak_wood);
+                    const top = h + trunk;
+                    for (let dy = -1; dy <= 2; dy++) {
+                        const r = dy <= 0 ? 2 : 1;
+                        for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
+                            if (dy <= 0 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+                            if (dy === 2 && Math.abs(dx) + Math.abs(dz) > 1) continue;
+                            set(lx0 + dx, top + dy, lz0 + dz, ID.leaves, true);
+                        }
+                    }
+                }
+            }
+            // Comptoir du marchand (mode Survival)
+            if (this.base) this._buildBase(bx, bz, set);
+            // Modifications du joueur (prioritaires)
+            const m = this.mods.get(this.chunkKey(cx, cz));
+            if (m) {
+                for (const [k, id] of m) {
+                    const p = k.split(',');
+                    set(+p[0] - bx, +p[1], +p[2] - bz, id);
+                }
+            }
+            return { data, yHi };
+        },
+
+        _oreAt(x, y, z) {
+            for (let k = 0; k < LM.ORE_GEN.length; k++) {
+                const g = LM.ORE_GEN[k];
+                if (y > g.maxY) continue;
+                // Filons : un tirage par groupe de 2×2×2 blocs, puis un tirage par bloc
+                if (hash3(x >> 1, y >> 1, z >> 1, C.SEED + 300 + k * 17) < g.chance * 2.2 &&
+                    hash3(x, y, z, C.SEED + 400 + k * 17) < 0.55) return ID[g.block];
+            }
+            return 0;
+        },
+
+        _buildBase(bx, bz, set) {
+            const P = this.base.floor;
+            for (let x = -3; x <= 3; x++) {
+                for (let z = -4; z <= 3; z++) {
+                    const lx = x - bx, lz = z - bz;
+                    if (lx < 0 || lz < 0 || lx >= CS || lz >= CS) continue;
+                    for (let y = P - 4; y < P; y++) set(lx, y, lz, ID.dirt, true);
+                    set(lx, P, lz, ID.planks);
+                    for (let y = P + 1; y <= P + 7; y++) set(lx, y, lz, 0);
+                }
+            }
+            const put = (x, y, z, id) => set(x - bx, y, z - bz, id);
+            put(this.base.x, P + 1, this.base.z, ID.trader);
+            put(-3, P + 1, -4, ID.oak_wood); put(-3, P + 2, -4, ID.torch);
+            put(3, P + 1, -4, ID.oak_wood); put(3, P + 2, -4, ID.torch);
+            put(-3, P + 1, 3, ID.torch); put(3, P + 1, 3, ID.torch);
+        },
+
+        // ---------------- Accès aux blocs ----------------
+        getChunkAt(x, z) { return this.chunks.get(this.chunkKey(Math.floor(x / CS), Math.floor(z / CS))); },
+
+        // Bloc réel (0 si la zone n'est pas chargée)
+        get(x, y, z) {
+            x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+            if (y < YMIN || y > C.Y_MAX) return 0;
+            const ch = this.getChunkAt(x, z);
+            if (!ch) return 0;
+            return ch.data[idx(x - ch.cx * CS, y, z - ch.cz * CS)];
+        },
+        isSolid(x, y, z) { return this.get(x, y, z) !== 0; },
+        isLoaded(x, z) { return !!this.getChunkAt(Math.floor(x), Math.floor(z)); },
+
+        // Pour le maillage en bordure : estimation si la zone voisine n'est pas chargée
+        _getForMesh(x, y, z) {
+            if (y < YMIN || y > C.Y_MAX) return 0;
+            const ch = this.getChunkAt(x, z);
+            if (ch) return ch.data[idx(x - ch.cx * CS, y, z - ch.cz * CS)];
+            if (y < 0) return 0;
+            return y <= this._height(x, z) ? ID.stone : 0;
+        },
+
+        // Pose ou retire un bloc (id 0 = retirer). Renvoie true si le monde a changé.
+        set(x, y, z, id) {
+            if (y < YMIN || y > C.Y_MAX) return false;
+            const ch = this.getChunkAt(x, z);
+            if (!ch) return false;
+            const lx = x - ch.cx * CS, lz = z - ch.cz * CS;
+            const i = idx(lx, y, lz);
+            if (ch.data[i] === id) return false;
+            ch.data[i] = id;
+            if (id && y > ch.yHi) ch.yHi = y;
+            this._putMod(x, y, z, id);
+            // Reconstruit la zone tout de suite, et les voisines si le bloc est en bordure
+            this._buildMesh(ch);
+            for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+                if (!dx && !dz) continue;
+                const nx = lx + dx, nz = lz + dz;
+                if (nx >= 0 && nx < CS && nz >= 0 && nz < CS) continue;
+                const nb = this.chunks.get(this.chunkKey(ch.cx + (nx < 0 ? -1 : nx >= CS ? 1 : 0), ch.cz + (nz < 0 ? -1 : nz >= CS ? 1 : 0)));
+                if (nb) this._dirty.add(nb);
+            }
+            return true;
+        },
+
+        // Sol le plus haut sous (x, z) en partant de fromY (zones chargées seulement)
+        groundAt(x, z, fromY) {
+            const ch = this.getChunkAt(Math.floor(x), Math.floor(z));
+            if (!ch) return null;
+            const lx = Math.floor(x) - ch.cx * CS, lz = Math.floor(z) - ch.cz * CS;
+            let y = Math.min(C.Y_MAX, Math.floor(fromY === undefined ? ch.yHi : fromY));
+            for (; y >= YMIN; y--) {
+                const id = ch.data[idx(lx, y, lz)];
+                if (id && B[id].render !== 'torch') return y + 1;
+            }
+            return null;
+        },
+
+        // ---------------- Ciblage précis (parcours de grille DDA) ----------------
+        raycast(ox, oy, oz, dx, dy, dz, maxDist) {
+            let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz);
+            const sx = dx > 0 ? 1 : dx < 0 ? -1 : 0;
+            const sy = dy > 0 ? 1 : dy < 0 ? -1 : 0;
+            const sz = dz > 0 ? 1 : dz < 0 ? -1 : 0;
+            const tdx = sx ? Math.abs(1 / dx) : Infinity;
+            const tdy = sy ? Math.abs(1 / dy) : Infinity;
+            const tdz = sz ? Math.abs(1 / dz) : Infinity;
+            let tmx = sx > 0 ? (x + 1 - ox) * tdx : sx < 0 ? (ox - x) * tdx : Infinity;
+            let tmy = sy > 0 ? (y + 1 - oy) * tdy : sy < 0 ? (oy - y) * tdy : Infinity;
+            let tmz = sz > 0 ? (z + 1 - oz) * tdz : sz < 0 ? (oz - z) * tdz : Infinity;
+            let nx = 0, ny = 0, nz = 0, t = 0;
+            for (let guard = 0; guard < 256; guard++) {
+                const id = this.get(x, y, z);
+                if (id) return { x, y, z, id, nx, ny, nz, dist: t };
+                if (tmx < tmy && tmx < tmz) { x += sx; t = tmx; tmx += tdx; nx = -sx; ny = 0; nz = 0; }
+                else if (tmy < tmz) { y += sy; t = tmy; tmy += tdy; nx = 0; ny = -sy; nz = 0; }
+                else { z += sz; t = tmz; tmz += tdz; nx = 0; ny = 0; nz = -sz; }
+                if (t > maxDist) return null;
+            }
+            return null;
+        },
+
+        // ---------------- Chargement progressif ----------------
+        // Charge d'abord les zones proches. budgetMs : temps max par image.
+        update(px, pz, budgetMs) {
+            const pcx = Math.floor(px / CS), pcz = Math.floor(pz / CS);
+            const radius = Math.ceil(this.renderDistance / CS) + 1;
+            const limit = Math.floor(C.WORLD_RADIUS / CS);
+            const centerKey = pcx + ',' + pcz + ',' + radius;
+            if (this._queueCenter !== centerKey) {
+                this._queueCenter = centerKey;
+                const q = [];
+                for (let dz = -radius; dz <= radius; dz++) for (let dx = -radius; dx <= radius; dx++) {
+                    const d2 = dx * dx + dz * dz;
+                    if (d2 > radius * radius) continue;
+                    const cx = pcx + dx, cz = pcz + dz;
+                    if (Math.abs(cx) > limit || Math.abs(cz) > limit) continue;
+                    q.push([d2, cx, cz]);
+                }
+                q.sort((a, b) => a[0] - b[0]);
+                this._queue = q;
+                // Décharge les zones trop lointaines
+                const unloadR2 = (radius + 2) * (radius + 2);
+                for (const ch of Array.from(this.chunks.values())) {
+                    const ddx = ch.cx - pcx, ddz = ch.cz - pcz;
+                    if (ddx * ddx + ddz * ddz > unloadR2) this._unload(ch);
+                }
+            }
+            const t0 = performance.now();
+            let loaded = 0;
+            while (this._queue.length && performance.now() - t0 < budgetMs) {
+                const [, cx, cz] = this._queue.shift();
+                if (this.chunks.has(this.chunkKey(cx, cz))) continue;
+                this._load(cx, cz);
+                loaded++;
+            }
+            // Zones voisines à remettre à jour (bordures)
+            for (const ch of this._dirty) {
+                if (performance.now() - t0 > budgetMs && loaded) break;
+                this._dirty.delete(ch);
+                if (this.chunks.get(this.chunkKey(ch.cx, ch.cz)) === ch) this._buildMesh(ch);
+            }
+            // Visibilité selon la distance d'affichage
+            const rd2 = (this.renderDistance + CS) * (this.renderDistance + CS);
+            for (const ch of this.chunks.values()) {
+                const gx = ch.cx * CS + CS / 2 - px, gz = ch.cz * CS + CS / 2 - pz;
+                ch.group.visible = gx * gx + gz * gz < rd2;
+            }
+            return loaded;
+        },
+
+        // Charge immédiatement un carré de zones autour d'un point (démarrage)
+        loadAround(x, z, r) {
+            const pcx = Math.floor(x / CS), pcz = Math.floor(z / CS);
+            for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+                if (!this.chunks.has(this.chunkKey(pcx + dx, pcz + dz))) this._load(pcx + dx, pcz + dz);
+            }
+            // Les premières zones ont été maillées sans leurs voisines : on les refait
+            for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+                const ch = this.chunks.get(this.chunkKey(pcx + dx, pcz + dz));
+                if (ch) this._buildMesh(ch);
+            }
+        },
+
+        pending() { return this._queue.length; },
+
+        _load(cx, cz) {
+            const { data, yHi } = this._generate(cx, cz);
+            const group = new THREE.Group();
+            group.position.set(cx * CS, 0, cz * CS);
+            this.scene.add(group);
+            const ch = { cx, cz, data, yHi, group, meshes: [], torches: [] };
+            this.chunks.set(this.chunkKey(cx, cz), ch);
+            this._buildMesh(ch);
+            return ch;
+        },
+
+        _unload(ch) {
+            for (const m of ch.meshes) { ch.group.remove(m); m.geometry.dispose(); }
+            ch.meshes.length = 0;
+            this.scene.remove(ch.group);
+            this.chunks.delete(this.chunkKey(ch.cx, ch.cz));
+            this._dirty.delete(ch);
+        },
+
+        // ---------------- Maillage : faces visibles + ombrage aux coins ----------------
+        _buildMesh(ch) {
+            for (const m of ch.meshes) { ch.group.remove(m); m.geometry.dispose(); }
+            ch.meshes.length = 0;
+            ch.torches = [];
+            const builders = { opaque: new MeshBuilder(), cutout: new MeshBuilder(), glass: new MeshBuilder(), torch: new MeshBuilder() };
+            const data = ch.data;
+            const bx = ch.cx * CS, bz = ch.cz * CS;
+            const self = this;
+            const getN = (lx, y, lz) => {
+                if (y < YMIN || y > C.Y_MAX) return 0;
+                if (lx >= 0 && lx < CS && lz >= 0 && lz < CS) return data[idx(lx, y, lz)];
+                return self._getForMesh(bx + lx, y, bz + lz);
+            };
+            const opaqueN = (lx, y, lz) => { const id = getN(lx, y, lz); return id && B[id].render === 'opaque' ? 1 : 0; };
+            const yTop = Math.min(C.Y_MAX, ch.yHi + 1);
+            const ao = [0, 0, 0, 0];
+            for (let y = YMIN; y <= yTop; y++) {
+                const yOff = (y - YMIN) * LAYER;
+                for (let lz = 0; lz < CS; lz++) {
+                    for (let lx = 0; lx < CS; lx++) {
+                        const id = data[yOff + lz * CS + lx];
+                        if (!id) continue;
+                        const def = B[id];
+                        const r = def.render;
+                        if (r === 'torch') {
+                            ch.torches.push([bx + lx, y, bz + lz]);
+                            builders.torch.cross(lx, y, lz, LM.tex.uv('torch'));
+                            continue;
+                        }
+                        for (let f = 0; f < 6; f++) {
+                            const F = FACES[f];
+                            const nId = getN(lx + F.n[0], y + F.n[1], lz + F.n[2]);
+                            if (r !== 'torch' && nId) {
+                                const nr = B[nId].render;
+                                if (nr === 'opaque') continue;
+                                if (nr === r) continue;
+                            }
+                            let aoArr = null;
+                            if (r === 'opaque' || r === 'cutout') {
+                                const a = F.axis, u = (a + 1) % 3, v = (a + 2) % 3;
+                                const p = [lx + F.n[0], y + F.n[1], lz + F.n[2]];
+                                for (let i = 0; i < 4; i++) {
+                                    const c = F.c[i];
+                                    const du = c[u] ? 1 : -1, dv = c[v] ? 1 : -1;
+                                    const s1p = p.slice(); s1p[u] += du;
+                                    const s2p = p.slice(); s2p[v] += dv;
+                                    const cp = p.slice(); cp[u] += du; cp[v] += dv;
+                                    const s1 = opaqueN(s1p[0], s1p[1], s1p[2]);
+                                    const s2 = opaqueN(s2p[0], s2p[1], s2p[2]);
+                                    const cc = opaqueN(cp[0], cp[1], cp[2]);
+                                    ao[i] = (s1 && s2) ? 0 : 3 - (s1 + s2 + cc);
+                                }
+                                aoArr = ao;
+                            }
+                            builders[r].face(lx, y, lz, F, LM.tex.uv(tileFor(def, F.tile)), aoArr, 1);
+                        }
+                    }
+                }
+            }
+            for (const kind of ['opaque', 'cutout', 'glass', 'torch']) {
+                const g = builders[kind].geometry();
+                if (!g) continue;
+                const mesh = new THREE.Mesh(g, this.materials[kind]);
+                mesh.matrixAutoUpdate = false;
+                mesh.updateMatrix();
+                if (kind === 'glass') mesh.renderOrder = 2;
+                ch.group.add(mesh);
+                ch.meshes.push(mesh);
+            }
+        },
+
+        // Toutes les torches des zones chargées (pour l'éclairage)
+        allTorches() {
+            const out = [];
+            for (const ch of this.chunks.values()) for (const t of ch.torches) out.push(t);
+            return out;
+        },
+    };
+})();

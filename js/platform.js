@@ -1,0 +1,166 @@
+// ============================================================
+// LorenMine — couche plateforme : Playgama Bridge SDK
+// Tout ce qui dépend de la plateforme passe par ce fichier :
+// type d'appareil, langue, pause et son imposés, publicités,
+// chargement, et stockage (uniquement via bridge.storage).
+// Hors plateforme (test local), le Bridge fournit une plateforme
+// « mock » : le jeu fonctionne normalement.
+// ============================================================
+'use strict';
+
+LM.platform = {
+    ready: false,
+    device: 'desktop',      // 'desktop' | 'tablet' | 'mobile'
+    locale: null,
+    adPlaying: false,       // vrai quand la plateforme met le jeu en pause (pub, onglet caché…)
+    audioAllowed: true,     // faux quand la plateforme coupe le son
+    onAdStart: null,        // fourni par le jeu : pause + relâchement des commandes
+    onAdEnd: null,
+    onAudioChange: null,
+
+    get hasBridge() { return typeof window.bridge !== 'undefined'; },
+    get active() { return this.ready; },
+
+    // Le Bridge est initialisé avant tout chargement du jeu.
+    async init(storageKeys) {
+        if (this.hasBridge) {
+            try { await bridge.initialize(); this.ready = true; } catch (e) { this.ready = false; }
+        }
+        if (this.ready) {
+            const type = bridge.device && bridge.device.type;
+            this.device = type === 'mobile' ? 'mobile' : type === 'tablet' ? 'tablet' : 'desktop';
+            this.locale = bridge.platform.language || null;
+            this.audioAllowed = bridge.platform.isAudioEnabled !== false;
+            bridge.platform.on(bridge.EVENT_NAME.AUDIO_STATE_CHANGED, (on) => {
+                this.audioAllowed = !!on;
+                if (this.onAudioChange) this.onAudioChange();
+            });
+            bridge.platform.on(bridge.EVENT_NAME.PAUSE_STATE_CHANGED, (p) => this._setPlatformPause(!!p));
+            try { if (bridge.advertisement.interstitialState === 'opened') this._setPlatformPause(true); } catch (e) {}
+        }
+        await this.storage.preload(storageKeys || []);
+        return this;
+    },
+
+    _setPlatformPause(p) {
+        if (p === this.adPlaying) return;
+        this.adPlaying = p;
+        if (p) { if (this.onAdStart) this.onAdStart(); }
+        else if (this.onAdEnd) this.onAdEnd();
+    },
+
+    get isTouch() { return this.device === 'mobile' || this.device === 'tablet'; },
+
+    // --------- Chargement et événements ---------
+    progress(p) { this._call(() => bridge.setGameLoadingProgress(Math.max(0, Math.min(100, Math.round(p * 100))))); },
+    gameReady() { this._call(() => bridge.platform.sendMessage('game_ready')); },
+    loadingStart() {},
+    loadingStop() {},
+    gameplayStart() {},
+    gameplayStop() {},
+    happytime() { this._call(() => bridge.platform.sendMessage('player_got_achievement')); },
+    message(id) { this._call(() => bridge.platform.sendMessage(id)); },
+
+    _call(fn) {
+        if (!this.ready) return;
+        try { fn(); } catch (e) { /* le jeu continue */ }
+    },
+
+    // --------- Publicités ---------
+    // Interstitiel aux pauses naturelles. Le Bridge décide de la fréquence :
+    // un appel trop tôt est ignoré (état « failed ») et le jeu continue aussitôt.
+    midgame() {
+        return new Promise((resolve) => {
+            if (!this.ready || !bridge.advertisement.isInterstitialSupported) { resolve(false); return; }
+            let done = false, opened = false;
+            const finish = (ok) => {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                try { bridge.advertisement.off(bridge.EVENT_NAME.INTERSTITIAL_STATE_CHANGED, onState); } catch (e) {}
+                resolve(ok);
+            };
+            const onState = (st) => {
+                if (st === 'opened') opened = true;
+                if (st === 'closed') finish(true);
+                if (st === 'failed') finish(false);
+            };
+            // Sécurité : sans pub ouverte au bout de 3 s, le jeu continue.
+            const timer = setTimeout(() => { if (!opened) finish(false); }, 3000);
+            try {
+                bridge.advertisement.on(bridge.EVENT_NAME.INTERSTITIAL_STATE_CHANGED, onState);
+                bridge.advertisement.showInterstitial();
+            } catch (e) { finish(false); }
+        });
+    },
+    get rewardedSupported() { return this.ready && !!bridge.advertisement.isRewardedSupported; },
+    // Vidéo récompensée : résout true uniquement dans l'état « rewarded ».
+    rewarded(placement) {
+        return new Promise((resolve) => {
+            if (!this.rewardedSupported) { resolve(false); return; }
+            let rewarded = false;
+            const onState = (st) => {
+                if (st === 'rewarded') rewarded = true;
+                if (st === 'closed' || st === 'failed') {
+                    try { bridge.advertisement.off(bridge.EVENT_NAME.REWARDED_STATE_CHANGED, onState); } catch (e) {}
+                    resolve(rewarded);
+                }
+            };
+            try {
+                bridge.advertisement.on(bridge.EVENT_NAME.REWARDED_STATE_CHANGED, onState);
+                bridge.advertisement.showRewarded(placement);
+            } catch (e) { resolve(false); }
+        });
+    },
+
+    // --------- Stockage (Bridge uniquement) ---------
+    // Le jeu lit et écrit de façon synchrone dans un cache chargé au démarrage
+    // (un seul storage.get pour toutes les clés). Les écritures sont regroupées
+    // en un seul storage.set, quelques secondes après le dernier changement,
+    // et envoyées tout de suite quand la page est cachée ou mise en pause.
+    storage: {
+        MAX_VALUE_LENGTH: 2000000,
+        _cache: {},
+        _dirty: new Set(),
+        _timer: null,
+
+        async preload(keys) {
+            if (!keys.length || !LM.platform.ready) return;
+            try {
+                const values = await bridge.storage.get(keys);
+                keys.forEach((k, i) => {
+                    let v = Array.isArray(values) ? values[i] : (values ? values[k] : null);
+                    if (v !== null && v !== undefined && typeof v !== 'string') v = JSON.stringify(v);
+                    if (v !== null && v !== undefined) this._cache[k] = v;
+                });
+            } catch (e) {}
+        },
+        get(key) { return Object.prototype.hasOwnProperty.call(this._cache, key) ? this._cache[key] : null; },
+        set(key, value) {
+            value = String(value);
+            if (value.length > this.MAX_VALUE_LENGTH) return false;   // l'appelant réduit la donnée
+            if (this._cache[key] === value) return true;
+            this._cache[key] = value;
+            this._dirty.add(key);
+            this._schedule();
+            return true;
+        },
+        remove(key) {
+            delete this._cache[key];
+            this._dirty.delete(key);
+            if (LM.platform.ready) { try { bridge.storage.delete([key]).catch(() => {}); } catch (e) {} }
+        },
+        _schedule() {
+            if (this._timer) clearTimeout(this._timer);
+            this._timer = setTimeout(() => this.flush(), 3000);
+        },
+        flush() {
+            if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+            if (!this._dirty.size || !LM.platform.ready) { this._dirty.clear(); return; }
+            const keys = [...this._dirty];
+            const values = keys.map(k => this._cache[k]);
+            this._dirty.clear();
+            try { bridge.storage.set(keys, values).catch(() => {}); } catch (e) {}
+        },
+    },
+};
