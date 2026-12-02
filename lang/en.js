@@ -172,6 +172,11 @@ LM_LANG.en = {
     'prompt.tradeTouch': 'Tap the coin button to trade',
 
     // ---- Death ----
+    'ad.revive': 'Watch an ad: revive here and keep your ores',
+    'ad.sellDouble': 'Watch an ad: sell all for {n} (×2)',
+    'ad.revived': 'Back on your feet! Your ores are safe.',
+    'ad.doubled': 'Double sale: +{n} coins!',
+    'ad.failed': 'No ad available right now. Try again later.',
     'death.title': 'You died',
     'death.lost': 'You dropped {n} ores. Your coins and tools are safe.',
     'death.noLoss': 'Your coins and tools are safe.',

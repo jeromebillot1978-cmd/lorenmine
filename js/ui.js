@@ -12,6 +12,7 @@ LM.ui = {
     _minimapColors: new Map(),
     _shopTab: 'sell',
     _lastNight: null,
+    ICON_VIDEO: '<svg class="svg-ico btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>',
     ICON_SUN: '<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>',
     ICON_MOON: '<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></svg>',
 
@@ -52,6 +53,8 @@ LM.ui = {
         this.$(was).classList.remove('open');
         this.openPanel = null;
         this.$('modal-backdrop').classList.remove('open');
+        // Fermeture du comptoir après un achat ou une vente : pause naturelle → interstitiel (fréquence gérée par le Bridge)
+        if (was === 'panel-shop' && LM.game._shopDeal) { LM.game._shopDeal = false; LM.platform.midgame(); }
         // Les sous-panneaux du menu pause reviennent au menu pause
         if (['panel-settings', 'panel-controls', 'panel-stats'].includes(was) && LM.game.pauseRequested) { this.open('panel-pause'); return; }
         LM.game.onPanelChange();
@@ -346,6 +349,15 @@ LM.ui = {
                 all.textContent = LM.t('shop.sellAll', { n: total });
                 all.addEventListener('click', () => g.sellAll());
                 box.appendChild(all);
+                // Vidéo récompensée, au choix du joueur : vente doublée
+                if (g.doubleSellReady) {
+                    const dbl = document.createElement('button');
+                    dbl.className = 'btn reward wide';
+                    dbl.innerHTML = this.ICON_VIDEO + '<span></span>';
+                    dbl.querySelector('span').textContent = LM.t('ad.sellDouble', { n: total * 2 });
+                    dbl.addEventListener('click', async () => { dbl.disabled = true; await g.sellAllDouble(); if (this.isOpen('panel-shop')) this.renderShop(); });
+                    box.appendChild(dbl);
+                }
             }
         } else if (this._shopTab === 'upgrades') {
             LM.PICKAXES.forEach((p, i) => {

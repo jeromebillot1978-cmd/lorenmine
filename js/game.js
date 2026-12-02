@@ -19,6 +19,7 @@ LM.game = {
     stats: null,
     dayTime: LM.CFG.START_TIME, cycleAuto: true, weather: 'clear', weatherTimer: 90,
     nightCount: 0, wasNight: false, lastHome: -1e9,
+    revivedThisLife: false, _lostOres: null, _shopDeal: false, lastDoubleSell: -1e9,
     attackCd: 0, damageCd: 0, sinceDamage: 99, regenTimer: 0,
     mining: { key: null, progress: 0, soundT: 0 },
     _msgCooldown: {},
@@ -320,11 +321,13 @@ LM.game = {
             if (!this.touchMode && !this.dead) LM.input.requestLock(false);
         }
     },
-    openPause() {
+    openPause(byPlayer) {
         if (this.dead || !this.started) return;
         this.pauseRequested = true;
         LM.ui.open('panel-pause');
         this._refreshPauseMenu();
+        // Pause demandée par le joueur (bouton ou P) : pause naturelle, le Bridge décide s'il montre une pub.
+        if (byPlayer) LM.platform.midgame();
     },
     resume() {
         this.pauseRequested = false;
@@ -363,7 +366,7 @@ LM.game = {
         // Échap n'est pas utilisée par le jeu (le navigateur s'en sert pour quitter le plein écran).
         // Quand il libère la souris, l'événement « unlock » ouvre le menu pause.
         if (code === 'Escape') return;
-        if (code === 'KeyP') { if (ui.isOpen('panel-pause')) this.resume(); else if (!ui.openPanel) this.openPause(); return; }
+        if (code === 'KeyP') { if (ui.isOpen('panel-pause')) this.resume(); else if (!ui.openPanel) this.openPause(true); return; }
         if (code === 'KeyE') { this.toggleBag(); return; }
         if (code === 'KeyB') { if (ui.isOpen('panel-shop')) ui.close(); else this.tryOpenShop(true); return; }
         if (this.paused) return;
@@ -381,7 +384,7 @@ LM.game = {
 
     _bindButtons() {
         const $ = (id) => document.getElementById(id);
-        $('btn-pause').addEventListener('click', () => this.openPause());
+        $('btn-pause').addEventListener('click', () => this.openPause(true));
         $('btn-sound').addEventListener('click', (e) => {
             e.stopPropagation();
             this.settings.muted = !this.settings.muted;
@@ -410,6 +413,16 @@ LM.game = {
             });
         });
         $('btn-home').addEventListener('click', () => this.goHome());
+        // Vidéo récompensée : revivre sur place sans perdre ses minerais (une fois par vie).
+        $('btn-revive').addEventListener('click', async () => {
+            const btn = $('btn-revive');
+            if (btn.disabled || !this.dead) return;
+            btn.disabled = true;
+            const ok = await LM.platform.rewarded('revive');
+            btn.disabled = false;
+            if (ok && this.dead) this.reviveHere();
+            else if (!ok) LM.ui.toast(LM.t('ad.failed'), 'warn');
+        });
         $('btn-respawn').addEventListener('click', async () => {
             const btn = $('btn-respawn');
             if (btn.disabled) return;
@@ -708,16 +721,22 @@ LM.game = {
             this.stats.deaths++;
             for (const k of LM.ORE_KEYS) {
                 const n = Math.floor((this.inv[k] || 0) / 2);
-                if (n > 0) { this.inv[k] -= n; lost += n; if (!this.inv[k]) delete this.inv[k]; }
+                if (n > 0) { this.inv[k] -= n; lost += n; if (!this.inv[k]) delete this.inv[k]; this._lostOres = this._lostOres || {}; this._lostOres[k] = n; }
             }
         }
         document.getElementById('death-text').textContent = lost > 0 ? LM.t('death.lost', { n: lost }) : LM.t('death.noLoss');
+        // Une seule réanimation par vie (jamais après chaque mort) et seulement si la plateforme gère les vidéos.
+        const canRevive = this.mode === 'survival' && !this.revivedThisLife && LM.platform.rewardedSupported;
+        document.getElementById('btn-revive').style.display = canRevive ? '' : 'none';
         LM.ui.open('screen-death');
+        LM.platform.message('level_failed');
         this.saveGame();
     },
 
     respawn() {
         this.dead = false;
+        this.revivedThisLife = false;
+        this._lostOres = null;
         this.health = this.maxHealth();
         this.sinceDamage = 99;
         LM.entities.clear();
@@ -728,6 +747,41 @@ LM.game = {
         LM.ui.close();
         this._refreshHud();
         this.saveGame();
+    },
+
+    /** Récompense de la vidéo « revivre ici » : minerais rendus, vie pleine, sur place. */
+    reviveHere() {
+        if (this._lostOres) for (const k in this._lostOres) this.inv[k] = (this.inv[k] || 0) + this._lostOres[k];
+        this._lostOres = null;
+        this.revivedThisLife = true;
+        this.dead = false;
+        this.health = this.maxHealth();
+        this.sinceDamage = 99;
+        LM.entities.clear();          // les monstres proches disparaissent : pas de mort immédiate
+        LM.player.vel.set(0, 0, 0);
+        LM.ui.close();
+        LM.ui.renderHotbar();
+        this._refreshHud();
+        LM.ui.toast(LM.t('ad.revived'), 'gold');
+        this.saveGame();
+    },
+
+    /** Vidéo récompensée au comptoir : tout vendre au double (au plus une fois toutes les 3 min). */
+    get doubleSellReady() { return LM.platform.rewardedSupported && this.time - this.lastDoubleSell >= LM.CFG.DOUBLE_SELL_COOLDOWN; },
+    async sellAllDouble() {
+        const total = this.sellValue();
+        if (!total || !this.doubleSellReady) return;
+        const ok = await LM.platform.rewarded('sell_double');
+        if (!ok) { LM.ui.toast(LM.t('ad.failed'), 'warn'); return; }
+        const value = this.sellValue();
+        if (!value) return;
+        for (const k of LM.ORE_KEYS) delete this.inv[k];
+        this.lastDoubleSell = this.time;
+        this.addCoins(value * 2);
+        LM.audio.play('sell');
+        LM.ui.toast(LM.t('ad.doubled', { n: value * 2 }), 'gold');
+        this.questEvent('sell', null, 1);
+        this._afterShop();
     },
 
     // =========================================================
@@ -796,7 +850,7 @@ LM.game = {
         LM.ui.updateCoins(this.coins);
         return true;
     },
-    _afterShop() { LM.ui.renderShop(); LM.ui.renderHotbar(); this._refreshHud(); this.saveGame(); },
+    _afterShop() { this._shopDeal = true; LM.ui.renderShop(); LM.ui.renderHotbar(); this._refreshHud(); this.saveGame(); },
 
     buyPickaxe(i) {
         const p = LM.PICKAXES[i];

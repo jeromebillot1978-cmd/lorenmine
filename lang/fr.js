@@ -172,6 +172,11 @@ LM_LANG.fr = {
     'prompt.tradeTouch': 'Touche le bouton pièce pour commercer',
 
     // ---- Mort ----
+    'ad.revive': 'Voir une pub : revivre ici et garder tes minerais',
+    'ad.sellDouble': 'Voir une pub : tout vendre pour {n} (×2)',
+    'ad.revived': 'De retour ! Tes minerais sont saufs.',
+    'ad.doubled': 'Vente doublée : +{n} pièces !',
+    'ad.failed': 'Pas de pub disponible pour le moment. Réessaie plus tard.',
     'death.title': 'Tu es mort',
     'death.lost': 'Tu as perdu {n} minerais. Tes pièces et tes outils sont conservés.',
     'death.noLoss': 'Tes pièces et tes outils sont conservés.',

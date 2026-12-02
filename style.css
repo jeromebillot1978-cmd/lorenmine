@@ -395,3 +395,8 @@ body.touch #hotbar { gap: 4px; padding: 4px; }
     #toasts { top: calc(132px + var(--safe-t)); }
     #status-row { flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 16px); }
 }
+
+/* Boutons de vidéo récompensée */
+.btn.reward { background: linear-gradient(180deg, #5fd17a, #2e9a4b); color: #06210f; border-color: #c8f5d3; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+#screen-death .btn { display: block; width: 100%; margin-top: 10px; }
+#screen-death .btn.reward { display: flex; }

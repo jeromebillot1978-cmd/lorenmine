@@ -29,7 +29,8 @@ LM.CFG = {
     TRADE_RADIUS: 5,         // distance pour ouvrir la boutique
     REGEN_DELAY: 6,          // s sans dégâts avant régénération
     REGEN_INTERVAL: 2.5,     // s par point de vie régénéré
-    HOME_COOLDOWN: 45,       // s entre deux retours à la base
+    HOME_COOLDOWN: 45,
+    DOUBLE_SELL_COOLDOWN: 180,   // s entre deux ventes doublées par vidéo       // s entre deux retours à la base
     FALL_SAFE_SPEED: 14.5,   // ~4 blocs de chute sans dégâts
     START_HEALTH: 20,
     MAX_TORCH_LIGHTS: 6,

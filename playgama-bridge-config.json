@@ -3,7 +3,20 @@
         "interstitial": {
             "placementFallback": "pause_point",
             "placements": [
-                { "id": "pause_point" }
+                {
+                    "id": "pause_point"
+                }
+            ]
+        },
+        "rewarded": {
+            "placementFallback": "revive",
+            "placements": [
+                {
+                    "id": "revive"
+                },
+                {
+                    "id": "sell_double"
+                }
             ]
         }
     }
