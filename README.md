@@ -21,6 +21,13 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
 | Achats | onglet Premium visible seulement si la plateforme propose les achats |
 | Sons | Kenney (CC0), musiques de Tanner Helland (CC BY 4.0, crédits dans les paramètres) |
 
+## Nouveautés 2.2
+
+- **Camp de base** (touche C, bouton maison du HUD, menu pause) : Maison, Forge, Entrepôt, Tour de guet, Laboratoire, niveaux 1 à 10, coût en pièces + minerais.
+- **Mineraidex** : 8 minerais (Commun, Rare, Épique, Légendaire), silhouettes « ???? », récompenses à 25 / 50 / 75 / 100 % et titre « Maître Prospecteur ».
+- **Monde vivant** : herbes, fleurs, champignons, buissons, jeunes arbres, rochers, souches, eau animée ; biomes Volcan et Cristal (au-delà de 130 blocs) ; lieux rares (tour, ruine, grotte spéciale, portail ancien, statue, arbre géant, cristal géant, camp détruit, coffre abandonné) ; poussière, feuilles, papillons, lucioles, fumée, braises.
+- **Sauvegardes** : les anciennes sauvegardes se chargent sans perte ; le Mineraidex reprend les minerais déjà trouvés ; aucune structure n'est ajoutée sur une zone déjà modifiée par le joueur.
+
 ## Structure
 
 | Fichier | Rôle |
@@ -35,6 +42,8 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
 | `js/config.js` | Blocs, minerais, pioches, armes, monstres, boss, recettes, 18 quêtes |
 | `js/game.js` | Boucle de jeu, minage, combos, combat, boss, quêtes, flèche de guidage, jour/nuit |
 | `js/progress.js` | Défis du jour, succès, événements hebdomadaires |
+| `js/camp.js` | 2.2 — Camp de base (5 bâtiments × 10 niveaux, bâtiments 3D) et Mineraidex (collection, récompenses) |
+| `js/decor.js` | 2.2 — Monde vivant : décor instancié, eau animée, repères visibles de loin, particules d'ambiance |
 | `js/ui.js`, `js/world.js`, `js/entities.js`, `js/player.js`, `js/input.js`, `js/save.js`, `js/audio.js`, `js/textures.js`, `js/i18n.js` | Interface, monde, créatures, joueur, commandes, sauvegarde, son, textures, langues |
 
 ## Archive pour Playgama

@@ -17,6 +17,7 @@ LM.tex = {
         'oak_top', 'planks', 'glass', 'leaves', 'torch', 'torch_top', 'bricks', 'bedrock',
         'coal_ore', 'copper_ore', 'iron_ore', 'gold_ore', 'ruby_ore', 'diamond_ore', 'lorenite_ore', 'trader_side',
         'trader_top', 'lava', 'obsidian', 'cactus_side', 'cactus_top', 'bench_top', 'bench_side', 'furnace_top', 'furnace_side', 'apple_leaves',
+        'basalt', 'basalt_top', 'crystal_block', 'mossy_bricks',
     ],
 
     // Générateur pseudo-aléatoire déterministe (mêmes textures à chaque lancement)
@@ -170,6 +171,28 @@ LM.tex = {
                 break;
             }
             case 'bedrock': noiseFill('#3a3a3a', 0.6); break;
+            // 2.2 : biome Volcan (basalte), biome Cristal, ruines
+            case 'basalt': { noiseFill('#2a2628', 0.28); for (let x = 3; x < T; x += 5) for (let y = 0; y < T; y++) if (r() < 0.7) px(x, y, shade(this._hex('#1a1718'), 1)); break; }
+            case 'basalt_top': noiseFill('#332d2e', 0.32); speckles('#ff5a1a', '#ffb347', 1); break;
+            case 'crystal_block': {
+                noiseFill('#3b4f6e', 0.22);
+                for (let n = 0; n < 5; n++) {        // éclats de cristal en diagonale
+                    const cx = Math.floor(r() * T), cy = Math.floor(r() * T), len = 3 + Math.floor(r() * 4);
+                    for (let k = 0; k < len; k++) { px((cx + k) % T, (cy + k) % T, this._hex(k % 2 ? '#7fe8ff' : '#e6fdff')); px((cx + k + 1) % T, (cy + k) % T, this._hex('#4fc8e8')); }
+                }
+                break;
+            }
+            case 'mossy_bricks': {
+                const b = this._hex('#8a8a86'), m = this._hex('#5d5d58'), moss = this._hex('#4f7a2e');
+                for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+                    const row = Math.floor(y / 4), off = row % 2 ? 4 : 0;
+                    const mortar = y % 4 === 3 || (x + off) % 8 === 7;
+                    let c = mortar ? shade(m, 0.9 + r() * 0.1) : shade(b, 0.82 + r() * 0.25);
+                    if (r() < 0.22 + (y > 10 ? 0.25 : 0)) c = shade(moss, 0.8 + r() * 0.35);
+                    px(x, y, c);
+                }
+                break;
+            }
             case 'lava': noiseFill('#e0531b', 0.35); speckles('#ffd23a', '#ff8a1c', 6); break;
             case 'obsidian': noiseFill('#1d1426', 0.3); speckles('#5a3d7a', '#8a6ab0', 4); break;
             case 'apple_leaves': noiseFill('#3c7a2c', 0.16); speckles('#d62828', '#ff6b6b', 7); break;

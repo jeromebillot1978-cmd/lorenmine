@@ -35,6 +35,12 @@ LM.ui = {
             this.renderShop();
             LM.audio.play('click');
         }));
+        // Onglets du camp (Camp / Mineraidex)
+        document.querySelectorAll('#panel-camp .tab').forEach(tab => tab.addEventListener('click', () => {
+            this._campTab = tab.dataset.ctab;
+            this.renderCamp();
+            LM.audio.play('click');
+        }));
         this.$('hint-close').addEventListener('click', () => this.hideHint());
         this.$('btn-eat').addEventListener('click', () => LM.game.eat());
     },
@@ -153,7 +159,7 @@ LM.ui = {
         const rows = [
             [this.moveKeys(), 'hint.move'], ['hint.mouse', 'hint.look'], ['hint.holdLeft', 'hint.mine'], ['hint.right', 'hint.place'],
             [this.keyLabel('Space'), 'hint.jump'], ['1–9 / ' + LM.t('hint.wheel'), 'ctl.select'], [this.keyLabel('KeyE'), 'hint.bag'],
-            [this.keyLabel('KeyR'), 'ctl.weapon'], [this.keyLabel('KeyB'), 'ctl.shop'], [this.keyLabel('KeyH'), 'ctl.home'],
+            [this.keyLabel('KeyR'), 'ctl.weapon'], [this.keyLabel('KeyB'), 'ctl.shop'], [this.keyLabel('KeyC'), 'ctl.camp'], [this.keyLabel('KeyH'), 'ctl.home'],
             [this.keyLabel('KeyT'), 'ctl.torch'], [this.keyLabel('KeyF'), 'ctl.fly'], [this.keyLabel('KeyG'), 'ctl.eat'], ['Shift', 'ctl.down'], [this.keyLabel('KeyP'), 'ctl.pause'],
         ];
         for (const [k, v] of rows) {
@@ -356,7 +362,7 @@ LM.ui = {
             LM.ORE_KEYS.forEach(k => {
                 const n = g.inv[k] || 0;
                 if (!n) return;
-                row(k, LM.t('item.' + k) + ' ×' + n, LM.t('shop.each', { n: LM.ORES[k].price }), n * LM.ORES[k].price, true, () => g.sell(k));
+                row(k, LM.t('item.' + k) + ' ×' + n, LM.t('shop.each', { n: g.oreValue(k, 1) }), g.oreValue(k, n), true, () => g.sell(k));
             });
             if (total > 0) {
                 const all = document.createElement('button');
@@ -421,15 +427,15 @@ LM.ui = {
                 const owned = g.pickaxe >= i;
                 const prevOk = g.pickaxe >= i - 1;
                 row(p.key, LM.t('item.' + p.key), LM.t('shop.pickDesc', { n: p.tier, ore: LM.t('item.' + this._oreForTier(p.tier)) }),
-                    owned ? LM.t('shop.owned') : p.price, !owned && prevOk && g.coins >= p.price, () => g.buyPickaxe(i), owned);
+                    owned ? LM.t('shop.owned') : LM.camp.price(p.price), !owned && prevOk && g.coins >= LM.camp.price(p.price), () => g.buyPickaxe(i), owned);
             });
             const hasComp = !!g.stats.companion;
-            row('companion', LM.t('shop.companion'), LM.t('shop.companionDesc'), hasComp ? LM.t('shop.owned') : LM.COMPANION.price, !hasComp && g.coins >= LM.COMPANION.price, () => g.buyCompanion(), hasComp);
+            row('companion', LM.t('shop.companion'), LM.t('shop.companionDesc'), hasComp ? LM.t('shop.owned') : LM.camp.price(LM.COMPANION.price), !hasComp && g.coins >= LM.camp.price(LM.COMPANION.price), () => g.buyCompanion(), hasComp);
             const bpNext = LM.BACKPACK[g.backpack + 1];
-            if (bpNext) row('backpack', LM.t('shop.backpack', { n: g.backpack + 2 }), LM.t('shop.backpackDesc', { n: bpNext.capacity }), bpNext.price, g.coins >= bpNext.price, () => g.buyBackpack());
+            if (bpNext) row('backpack', LM.t('shop.backpack', { n: g.backpack + 2 }), LM.t('shop.backpackDesc', { n: bpNext.capacity }), LM.camp.price(bpNext.price), g.coins >= LM.camp.price(bpNext.price), () => g.buyBackpack());
             else row('backpack', LM.t('shop.backpack', { n: g.backpack + 1 }), LM.t('shop.maxed'), LM.t('shop.owned'), false, () => {}, true);
             const hpNext = LM.MAX_HEALTH_UPGRADES[g.healthLevel + 1];
-            if (hpNext) row('heart', LM.t('shop.health'), LM.t('shop.healthDesc', { n: hpNext.max }), hpNext.price, g.coins >= hpNext.price, () => g.buyHealth());
+            if (hpNext) row('heart', LM.t('shop.health'), LM.t('shop.healthDesc', { n: hpNext.max }), LM.camp.price(hpNext.price), g.coins >= LM.camp.price(hpNext.price), () => g.buyHealth());
             else row('heart', LM.t('shop.health'), LM.t('shop.maxed'), LM.t('shop.owned'), false, () => {}, true);
             const note = document.createElement('p');
             note.className = 'muted';
@@ -441,10 +447,10 @@ LM.ui = {
                 const owned = g.weapons[k] !== undefined;
                 const full = owned && g.weapons[k] >= w.durability;
                 row(k, LM.t('item.' + k), LM.t(w.type === 'ranged' ? 'shop.bowDesc' : 'shop.swordDesc', { n: w.damage }),
-                    full ? LM.t('shop.owned') : w.price, !full && g.coins >= w.price, () => g.buyWeapon(k), full);
+                    full ? LM.t('shop.owned') : LM.camp.price(w.price), !full && g.coins >= LM.camp.price(w.price), () => g.buyWeapon(k), full);
             });
             LM.SHOP_GOODS.forEach(s => {
-                row(s.item, LM.t('shop.pack', { n: s.qty, item: LM.t('item.' + s.item) }), LM.t('shop.goods.' + s.id), s.price, g.coins >= s.price, () => g.buyGoods(s));
+                row(s.item, LM.t('shop.pack', { n: s.qty, item: LM.t('item.' + s.item) }), LM.t('shop.goods.' + s.id), LM.camp.price(s.price), g.coins >= LM.camp.price(s.price), () => g.buyGoods(s));
             });
         }
     },
@@ -540,6 +546,161 @@ LM.ui = {
         btn.title = LM.t('ctl.eat');
     },
 
+    // =========================================================
+    // CAMP DE BASE / MINERAIDEX
+    // =========================================================
+    _campTab: 'camp',
+    BUILDING_ICONS: { house: 'planks', forge: 'furnace', warehouse: 'chest', watchtower: 'oak_wood', lab: 'glass' },
+    _campFx(k, L) {
+        const F = LM.CAMP_FX;
+        if (!L) return LM.t('camp.fx.none');
+        switch (k) {
+            case 'house': return LM.t('camp.fx.house', { hp: L * F.houseHealth, npc: 2 + Math.floor(L / F.houseNpcEvery) });
+            case 'forge': return LM.t('camp.fx.forge', { s: Math.round(L * F.forgeSpeed * 100), d: +(L * F.forgeDiscount * 100).toFixed(1) });
+            case 'warehouse': return LM.t('camp.fx.warehouse', { n: L * F.warehouseSlots });
+            case 'watchtower': {
+                const t = ['rare'].concat(L >= 4 ? ['epic'] : [], L >= 7 ? ['legendary'] : []).map(r => LM.t('rarity.' + r)).join(', ');
+                return LM.t('camp.fx.watchtower', { t, r: F.towerRadius[0] + F.towerRadius[1] * L });
+            }
+            case 'lab': {
+                const p = (L >= F.labPassives[0] ? LM.t('camp.lab.p3') : '') + (L >= F.labPassives[1] ? LM.t('camp.lab.p6') : '') + (L >= F.labPassives[2] ? LM.t('camp.lab.p9') : '');
+                return LM.t('camp.fx.lab', { c: +(L * F.labRareChance * 100).toFixed(1), p });
+            }
+        }
+        return '';
+    },
+    renderCamp() {
+        const g = LM.game, box = this.$('camp-content');
+        if (!box || !g.buildings) return;
+        document.querySelectorAll('#panel-camp .tab').forEach(t => t.classList.toggle('active', t.dataset.ctab === this._campTab));
+        box.innerHTML = '';
+        const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
+        if (this._campTab === 'dex') return this._renderDex(box, el);
+        box.appendChild(el('p', 'camp-intro', LM.t('camp.intro')));
+        for (const k of LM.BUILDING_KEYS) {
+            const L = LM.camp.level(k), max = L >= LM.CAMP_MAX;
+            const c = max ? null : LM.camp.cost(k, L + 1);
+            const ok = c && LM.camp.canAfford(c);
+            const card = el('div', 'bld' + (max ? ' maxed' : ok ? ' ready' : ''));
+            card.dataset.b = k;
+            const ico = el('img', 'bld-ico'); ico.src = LM.tex.icon(this.BUILDING_ICONS[k]); ico.alt = '';
+            const head = el('div');
+            const name = el('div', 'bld-name', LM.t('camp.b.' + k));
+            name.appendChild(el('span', 'bld-lvl', L ? LM.t('camp.level', { n: L }) : LM.t('camp.notBuilt')));
+            const pips = el('div', 'bld-pips');
+            for (let i = 1; i <= LM.CAMP_MAX; i++) pips.appendChild(el('i', i <= L ? 'on' : ''));
+            head.append(name, pips);
+            const btn = el('button', 'btn small' + (ok ? ' primary' : ''), max ? LM.t('camp.max') : L ? LM.t('camp.upgrade') : LM.t('camp.build'));
+            btn.disabled = !ok;
+            btn.addEventListener('click', () => {
+                if (LM.camp.upgrade(k)) {
+                    this.renderCamp();
+                    const nc = box.querySelector('.bld[data-b="' + k + '"]');
+                    if (nc) nc.classList.add('flash');
+                }
+            });
+            const desc = el('div', 'bld-desc', LM.t('camp.d.' + k));
+            const fx = el('div', 'bld-fx');
+            fx.appendChild(el('div', '', LM.t('camp.now', { fx: this._campFx(k, L) })));
+            if (!max) fx.appendChild(el('div', 'next', LM.t('camp.next', { fx: this._campFx(k, L + 1) })));
+            card.append(ico, head, btn, desc, fx);
+            if (c) {
+                const cost = el('div', 'bld-cost');
+                const chip = (icon, need, have) => {
+                    const ch = el('span', 'cost-chip' + (have < need ? ' miss' : ''));
+                    const im = el('img'); im.src = LM.tex.icon(icon); im.alt = '';
+                    ch.append(im, document.createTextNode(icon === 'coin' ? String(need) : (have + '/' + need)));
+                    ch.title = icon === 'coin' ? LM.t('ui.coins') : LM.t('item.' + icon);
+                    cost.appendChild(ch);
+                };
+                chip('coin', c.coins, g.coins);
+                for (const [o, n] of c.ores) chip(o, n, g.inv[o] || 0);
+                card.appendChild(cost);
+            }
+            box.appendChild(card);
+        }
+    },
+    _renderDex(box, el) {
+        const g = LM.game;
+        const n = LM.camp.discovered(g), t = LM.ORE_KEYS.length, pct = LM.camp.collectionPct(g);
+        const head = el('div', 'dex-head');
+        const line = el('div', 'dex-progress-txt');
+        line.appendChild(el('span', '', LM.t('dex.progress', { n, t, p: pct })));
+        if (g.collectionProgress.title) line.appendChild(el('span', 'dex-badge', LM.t('dex.titleBadge')));
+        const bar = el('div', 'dex-bar'), fill = el('div');
+        fill.style.width = pct + '%';
+        bar.appendChild(fill);
+        for (const r of LM.DEX_REWARDS) if (r.pct < 100) { const m = el('span', 'mark'); m.style.left = r.pct + '%'; bar.appendChild(m); }
+        head.append(line, bar);
+        box.appendChild(head);
+        box.appendChild(el('h3', '', LM.t('dex.rewards')));
+        const rw = el('div', 'dex-rewards');
+        for (const r of LM.DEX_REWARDS) {
+            const on = g.collectionProgress.rewards.includes(r.pct);
+            const c = el('div', 'dex-rw' + (on ? ' on' : ''));
+            c.appendChild(el('b', '', r.pct + ' %'));
+            c.appendChild(el('div', '', LM.t('dex.r.' + r.id)));
+            c.appendChild(el('div', 'st', on ? LM.t('dex.unlocked') : LM.t('dex.locked', { p: r.pct })));
+            rw.appendChild(c);
+        }
+        box.appendChild(rw);
+        for (const rar of LM.RARITIES) {
+            const keys = LM.ORE_KEYS.filter(k => LM.DEX[k] && LM.DEX[k].rarity === rar);
+            if (!keys.length) continue;
+            const h = el('div', 'dex-cat', LM.t('rarity.' + rar));
+            h.style.color = LM.RARITY_COLORS[rar];
+            box.appendChild(h);
+            const grid = el('div', 'dex-grid');
+            for (const k of keys) {
+                const d = LM.DEX[k], e = g.mineraiDex[k], known = !!(e && e.n > 0);
+                const card = el('div', 'dex-ore' + (known ? '' : ' unknown'));
+                card.style.setProperty('--rc', LM.RARITY_COLORS[rar]);
+                const im = el('img'); im.src = LM.tex.icon(k); im.alt = '';
+                card.append(im, el('div', 'nm', known ? LM.t('item.' + k) : LM.t('dex.unknown')), el('div', 'rr', LM.t('rarity.' + rar)));
+                const dl = el('dl');
+                const row = (a, b) => { dl.append(el('dt', '', a), el('dd', '', b)); };
+                const where = LM.t('dex.where.' + d.where, { min: d.minY, max: d.maxY });
+                row(LM.t('dex.depth'), known ? where : '???');
+                row(LM.t('dex.extracted'), known ? String(e.n) : '???');
+                row(LM.t('dex.value'), known ? String(g.oreValue(k, 1)) : '???');
+                if (known) { const ci = el('img'); ci.src = LM.tex.icon('coin'); ci.alt = ''; dl.lastChild.appendChild(ci); }
+                card.appendChild(dl);
+                if (known && e.minY !== null && e.maxY !== null) card.title = LM.t('dex.found', { a: e.minY, b: e.maxY });
+                grid.appendChild(card);
+            }
+            box.appendChild(grid);
+        }
+    },
+    // Bandeau animé d'une récompense de collection (ne bloque pas le jeu)
+    showDexReward(r) {
+        const el = this.$('dex-reward');
+        if (!el) return;
+        const master = r.id === 'title';
+        el.classList.toggle('master', master);
+        el.querySelector('.dr-kicker').textContent = LM.t('dex.rewardTitle') + ' · ' + r.pct + ' %';
+        el.querySelector('.dr-title').textContent = master ? LM.t('dex.masterTitle') : LM.t('dex.r.' + r.id);
+        el.querySelector('.dr-text').textContent = master ? LM.t('dex.masterText') : LM.t('dex.progress', { n: LM.camp.discovered(LM.game), t: LM.ORE_KEYS.length, p: r.pct });
+        const conf = el.querySelector('.dr-confetti');
+        conf.innerHTML = '';
+        const colors = ['#ffb020', '#4da3ff', '#b45cff', '#57d36b', '#ff5a5a', '#fff2b0'];
+        for (let i = 0; i < (master ? 70 : 26); i++) {
+            const c = document.createElement('i');
+            const a = Math.random() * Math.PI * 2, d = 90 + Math.random() * (master ? 260 : 150);
+            c.style.setProperty('--dx', Math.cos(a) * d + 'px'); c.style.setProperty('--dy', Math.sin(a) * d + 'px');
+            c.style.setProperty('--rot', (Math.random() * 720 - 360) + 'deg');
+            c.style.background = colors[i % colors.length];
+            c.style.animationDelay = (Math.random() * 0.25) + 's';
+            conf.appendChild(c);
+        }
+        el.hidden = false;
+        el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+        // relance les animations CSS
+        el.querySelectorAll('.dr-card, .dr-burst').forEach(n => { n.style.animation = 'none'; void n.offsetWidth; n.style.animation = ''; });
+        LM.audio.play('quest');
+        clearTimeout(this._drT);
+        this._drT = setTimeout(() => { el.hidden = true; }, master ? 6500 : 4200);
+    },
+
     renderStats() {
         const s = LM.game.stats;
         const list = this.$('stats-list');
@@ -549,6 +710,11 @@ LM.ui = {
             ['stats.coins', s.coinsEarned], ['stats.nights', s.nights], ['stats.deaths', s.deaths],
             ['stats.time', Math.floor(s.playTime / 60) + ' min'],
         ];
+        const g = LM.game;
+        if (g.mode === 'survival' && g.mineraiDex) {
+            rows.push(['stats.dex', LM.camp.discovered(g) + '/' + LM.ORE_KEYS.length], ['stats.camp', g.camp.built]);
+            if (g.collectionProgress.title) rows.push(['stats.title', LM.t('dex.masterTitle')]);
+        }
         for (const [k, v] of rows) {
             const li = document.createElement('li');
             const a = document.createElement('span'); a.textContent = LM.t(k);

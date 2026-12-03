@@ -52,6 +52,17 @@
         if (b < 0.36) return 'hills';
         return 'mountains';
     }
+    // 2.2 — Biomes lointains (Volcan, Cristal) : seulement à plus de 130 blocs du camp.
+    // Ils ne changent PAS le relief (terrainHeight) : uniquement les blocs de surface et le décor,
+    // pour que les constructions déjà sauvegardées restent posées au bon endroit.
+    const ZONE_MIN = 130;
+    function getZone(x, z) {
+        if (x * x + z * z < ZONE_MIN * ZONE_MIN) return null;
+        const v = fbm(x * 0.006, z * 0.006, C.SEED + 8000, 2);
+        if (v < 0.15) return 'volcano';
+        if (v > 0.30) return 'crystal';
+        return null;
+    }
     function terrainHeight(x, z) {
         const biome = getBiome(x, z);
         const base = fbm(x * 0.02, z * 0.02, C.SEED, 4);
@@ -148,7 +159,10 @@
         _queueCenter: null,
         _dirty: new Set(),
 
-        hash2, hash3, fbm, getBiome, terrainHeight, isWater,
+        hash2, hash3, fbm, getBiome, getZone, terrainHeight, isWater,
+        POI_CELL: 80,
+        _poiCache: new Map(),
+        _poiSkip: new Set(),        // zones déjà modifiées dans une ancienne sauvegarde : pas de structure ajoutée dessus
 
         chunkKey(cx, cz) { return cx + ',' + cz; },
         blockKey(x, y, z) { return x + ',' + y + ',' + z; },
@@ -190,6 +204,8 @@
         // ---------------- Modifications du joueur (sauvegarde compatible v8) ----------------
         importMods(flat) {
             this.mods = new Map();
+            this._poiSkip = new Set();
+            this._poiCache.clear();
             for (const k in flat) {
                 const v = flat[k];
                 const parts = k.split(',');
@@ -200,10 +216,17 @@
                 if (id === undefined) continue;
                 this._putMod(x, y, z, id);
             }
+            // Compatibilité : une sauvegarde d'avant 2.2 n'a pas le marqueur « _poi ».
+            // Les zones qu'elle a modifiées ne recevront jamais de structure (on ne pose rien dans une construction du joueur).
+            if (flat._poi === undefined) { for (const ck of this.mods.keys()) this._poiSkip.add(ck); }
+            else if (typeof flat._poiSkip === 'string' && flat._poiSkip) for (const ck of flat._poiSkip.split(';')) this._poiSkip.add(ck);
         },
         exportMods() {
             const out = {};
             for (const m of this.mods.values()) for (const [k, id] of m) out[k] = id === 0 ? null : B[id].key;
+            // Clés sans virgules : ignorées par les anciennes versions (k.split(',').length !== 3)
+            out._poi = 1;
+            out._poiSkip = Array.from(this._poiSkip).join(';');
             return out;
         },
         modCount() { let n = 0; for (const m of this.mods.values()) n += m.size; return n; },
@@ -249,10 +272,16 @@
                     const h = this._height(x, z);
                     const raw = h - this.heightOffset;          // relief d'origine (biomes, eau, neige)
                     const water = isWater(x, z, raw);
+                    const zone = getZone(x, z);
+                    // Volcan : coulées de lave en surface ; Cristal : sol de pierre
+                    const lavaPool = zone === 'volcano' && !water && raw < 26 && fbm(x * 0.09, z * 0.09, C.SEED + 8100, 2) < 0.17;
                     set(lx, YMIN, lz, ID.bedrock);          // socle indestructible à Y_MIN
                     for (let y = YMIN + 1; y <= h; y++) {   // le sous-sol descend jusqu'aux couches profondes
                         let id;
-                        if (y === h) {
+                        if (y === h && zone === 'volcano') id = lavaPool ? ID.lava : ID.basalt;
+                        else if (y >= h - 2 && zone === 'volcano') id = ID.basalt;
+                        else if (y === h && zone === 'crystal' && !water && raw <= 34) id = ID.stone;
+                        else if (y === h) {
                             if (water) id = ID.sand;
                             else if (raw > 34) id = ID.snow;
                             else if (raw > 25) id = ID.stone;
@@ -269,12 +298,13 @@
             // Arbres : on parcourt aussi les bords voisins pour ne plus couper les arbres
             for (let tz = bz - 2; tz < bz + CS + 2; tz++) {
                 for (let tx = bx - 2; tx < bx + CS + 2; tx++) {
-                    if (getBiome(tx, tz) !== 'forest') continue;
+                    if (getBiome(tx, tz) !== 'forest' || getZone(tx, tz)) continue;
                     if (hash2(tx, tz, C.SEED + 9999) >= 0.02) continue;
                     const h = this._height(tx, tz);
                     const raw = h - this.heightOffset;
                     if (isWater(tx, tz, raw) || raw <= 4 || raw >= 30) continue;
-                    if (this.mode === 'survival' && Math.abs(tx) <= 6 && Math.abs(tz) <= 6) continue;
+                    // 2.2 : place dégagée pour le camp de base (rayon 16 autour du comptoir)
+                    if (this.mode === 'survival' && tx * tx + tz * tz <= 16 * 16) continue;
                     const trunk = 4 + Math.floor(hash2(tx, tz, 77) * 3);
                     const lx0 = tx - bx, lz0 = tz - bz;
                     for (let i = 1; i <= trunk; i++) set(lx0, h + i, lz0, ID.oak_wood);
@@ -293,7 +323,7 @@
             // Cactus dans le désert : colonnes de 2 à 4 blocs sur le sable
             for (let tz = bz - 2; tz < bz + CS + 2; tz++) {
                 for (let tx = bx - 2; tx < bx + CS + 2; tx++) {
-                    if (getBiome(tx, tz) !== 'desert') continue;
+                    if (getBiome(tx, tz) !== 'desert' || getZone(tx, tz)) continue;
                     if (hash2(tx, tz, C.SEED + 4444) >= 0.015) continue;
                     const h = this._height(tx, tz);
                     const raw = h - this.heightOffset;
@@ -303,6 +333,17 @@
                     for (let i = 1; i <= n; i++) set(tx - bx, h + i, tz - bz, ID.cactus);
                 }
             }
+            // Biome Cristal : aiguilles de cristal (minerai « crystal », pioche en fer minimum)
+            for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
+                const x = bx + lx, z = bz + lz;
+                if (hash2(x, z, C.SEED + 8200) >= 0.012 || getZone(x, z) !== 'crystal') continue;
+                const h = this._height(x, z);
+                if (data[idx(lx, h, lz)] !== ID.stone) continue;
+                const n = 1 + Math.floor(hash2(x, z, C.SEED + 8201) * 4);
+                for (let i = 1; i <= n; i++) set(lx, h + i, lz, ID.crystal_block);
+            }
+            // Lieux rares et repères (ruines, tour, portail, statue, arbre géant, grotte…)
+            for (const poi of this.poisNear(bx + CS / 2, bz + CS / 2, CS / 2 + 14)) this._buildPoi(poi, bx, bz, set);
             // Comptoir du marchand (mode Survival)
             if (this.base) this._buildBase(bx, bz, set);
             // Modifications du joueur (prioritaires)
@@ -325,6 +366,174 @@
                     hash3(x, y, z, C.SEED + 400 + k * 17) < 0.55) return ID[g.block];
             }
             return 0;
+        },
+
+        // ---------------- Lieux rares (déterministes : même graine = mêmes lieux) ----------------
+        // Une case de 80 × 80 blocs peut contenir un lieu. Jamais à moins de 56 blocs du camp.
+        poiAtCell(i, j) {
+            if (!this._poiCache.size) this._poiTable();
+            const p = this._poiCache.get(i + ',' + j);
+            return p === undefined ? null : p;
+        },
+        // Construit la table de tous les lieux. Les types « classiques » sont distribués à tour de rôle
+        // (ordre fixe tiré de la graine) : chaque monde a au moins une tour, une ruine, une grotte, etc.
+        _poiTable() {
+            const n = Math.ceil(C.WORLD_RADIUS / this.POI_CELL), cand = [];
+            for (let j = -n; j < n; j++) for (let i = -n; i < n; i++) {
+                const p = this._poiCandidate(i, j);
+                this._poiCache.set(i + ',' + j, p);
+                if (p && !p.type) cand.push(p);
+            }
+            cand.sort((a, b) => hash2(a.i, a.j, C.SEED + 7105) - hash2(b.i, b.j, C.SEED + 7105));
+            const cycle = ['tower', 'cave', 'ruin', 'giant_tree', 'statue', 'portal', 'camp_ruin', 'chest', 'tower', 'ruin'];
+            let c = 0;
+            for (const p of cand) {
+                if (p.forest && hash2(p.i, p.j, C.SEED + 7106) < 0.35) { p.type = 'giant_tree'; continue; }
+                p.type = cycle[c++ % cycle.length];
+            }
+        },
+        _poiCandidate(i, j) {
+            let poi = null;
+            const S = C.SEED, cell = this.POI_CELL;
+            const key = i + ',' + j;
+            if (hash2(i, j, S + 7100) < 0.62) {
+                const x = i * cell + 14 + Math.floor(hash2(i, j, S + 7101) * (cell - 28));
+                const z = j * cell + 14 + Math.floor(hash2(i, j, S + 7102) * (cell - 28));
+                const lim = C.WORLD_RADIUS - 12;
+                if (x * x + z * z >= 56 * 56 && Math.abs(x) < lim && Math.abs(z) < lim) {
+                    const h = this._height(x, z), raw = h - this.heightOffset;
+                    const zone = getZone(x, z), biome = getBiome(x, z);
+                    const r = hash2(i, j, S + 7103);
+                    let type = null;                                    // null : attribué par _poiTable
+                    if (zone === 'crystal') type = 'giant_crystal';
+                    else if (zone === 'volcano') type = r < 0.5 ? 'portal' : 'camp_ruin';
+                    if (!isWater(x, z, raw) && raw < 34) poi = { x, z, y: h, type, rot: Math.floor(hash2(i, j, S + 7104) * 4), id: key, i, j, forest: biome === 'forest' };
+                }
+            }
+            // Pas de structure posée sur des blocs modifiés par une ancienne sauvegarde
+            if (poi) {
+                for (let dx = -12; dx <= 12 && poi; dx += 6) for (let dz = -12; dz <= 12; dz += 6) {
+                    if (this._poiSkip.has(this.chunkKey(Math.floor((poi.x + dx) / CS), Math.floor((poi.z + dz) / CS)))) { poi = null; break; }
+                }
+            }
+            return poi;
+        },
+        poisNear(x, z, r) {
+            const out = [], cell = this.POI_CELL;
+            for (let j = Math.floor((z - r - 12) / cell); j <= Math.floor((z + r + 12) / cell); j++)
+                for (let i = Math.floor((x - r - 12) / cell); i <= Math.floor((x + r + 12) / cell); i++) {
+                    const p = this.poiAtCell(i, j);
+                    if (p && Math.abs(p.x - x) <= r + 12 && Math.abs(p.z - z) <= r + 12) out.push(p);
+                }
+            return out;
+        },
+        allPois() {
+            const out = [], cell = this.POI_CELL, n = Math.ceil(C.WORLD_RADIUS / cell);
+            for (let j = -n; j < n; j++) for (let i = -n; i < n; i++) { const p = this.poiAtCell(i, j); if (p) out.push(p); }
+            return out;
+        },
+
+        _buildPoi(p, bx, bz, set) {
+            const S = C.SEED, y0 = p.y;
+            // Coordonnées locales tournées selon p.rot
+            const put = (dx, dy, dz, id, onlyAir) => {
+                let ax = dx, az = dz;
+                if (p.rot === 1) { ax = -dz; az = dx; } else if (p.rot === 2) { ax = -dx; az = -dz; } else if (p.rot === 3) { ax = dz; az = -dx; }
+                set(p.x + ax - bx, y0 + dy, p.z + az - bz, id, onlyAir);
+            };
+            const fill = (x0, x1, y0_, y1, z0, z1, id) => { for (let y = y0_; y <= y1; y++) for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) put(x, y, z, id); };
+            const worn = (x, y, z) => hash3(p.x + x, y0 + y, p.z + z, S + 7200) < 0.25;   // briques abîmées
+            switch (p.type) {
+                case 'chest':       // coffre abandonné sur un petit socle
+                    fill(-1, 1, 0, 0, -1, 1, ID.planks);
+                    put(0, 1, 0, ID.chest);
+                    put(1, 1, 1, ID.torch);
+                    break;
+                case 'camp_ruin': { // camp détruit : planches au sol, poteaux cassés, coffre
+                    for (let x = -3; x <= 3; x++) for (let z = -3; z <= 3; z++) if (hash3(p.x + x, 0, p.z + z, S + 7210) < 0.45) put(x, 0, z, ID.planks);
+                    for (const [x, z, n] of [[-3, -3, 3], [3, -3, 1], [-3, 3, 2], [3, 3, 0]]) for (let y = 1; y <= n; y++) put(x, y, z, ID.oak_wood);
+                    put(0, 1, -2, ID.chest);
+                    put(-1, 1, 1, ID.furnace);
+                    break;
+                }
+                case 'statue': {    // statue mystérieuse sur socle de briques moussues
+                    fill(-2, 2, 0, 0, -2, 2, ID.mossy_bricks);
+                    fill(-1, 1, 1, 1, -1, 1, ID.bricks);
+                    put(0, 2, 0, ID.mossy_bricks); put(0, 3, 0, ID.mossy_bricks); put(0, 4, 0, ID.mossy_bricks);
+                    put(-1, 4, 0, ID.mossy_bricks); put(1, 4, 0, ID.mossy_bricks);
+                    put(0, 5, 0, ID.obsidian); put(0, 6, 0, ID.lorenite_ore);
+                    put(-2, 1, -2, ID.torch); put(2, 1, 2, ID.torch);
+                    break;
+                }
+                case 'portal': {    // portail ancien : cadre d'obsidienne (le voile lumineux est dessiné par le décor)
+                    fill(-2, 2, 0, 0, -1, 1, ID.mossy_bricks);
+                    for (let y = 1; y <= 5; y++) { put(-2, y, 0, ID.obsidian); put(2, y, 0, ID.obsidian); }
+                    for (let x = -2; x <= 2; x++) put(x, 6, 0, ID.obsidian);
+                    for (let y = 1; y <= 5; y++) for (let x = -1; x <= 1; x++) put(x, y, 0, 0);
+                    put(-3, 1, 0, ID.torch); put(3, 1, 0, ID.torch);
+                    break;
+                }
+                case 'ruin': {      // ruine : murs effondrés en briques moussues
+                    for (let x = -4; x <= 4; x++) for (let z = -4; z <= 4; z++) {
+                        const edge = Math.abs(x) === 4 || Math.abs(z) === 4;
+                        put(x, 0, z, ID.mossy_bricks);
+                        if (!edge) continue;
+                        const hgt = 1 + Math.floor(hash2(p.x + x * 3, p.z + z * 3, S + 7220) * 4);
+                        for (let y = 1; y <= hgt; y++) if (!worn(x, y, z)) put(x, y, z, y % 3 ? ID.mossy_bricks : ID.bricks);
+                    }
+                    put(0, 1, 0, ID.chest); put(-3, 1, -3, ID.torch);
+                    break;
+                }
+                case 'tower': {     // tour abandonnée : visible de loin, escalier intérieur, coffre au sommet
+                    const H = 16;
+                    for (let y = 0; y <= H; y++) for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) {
+                        const wall = Math.abs(x) === 2 || Math.abs(z) === 2;
+                        if (y === 0 || y === H) { put(x, y, z, ID.mossy_bricks); continue; }
+                        if (!wall) { put(x, y, z, 0); continue; }
+                        const win = y % 5 === 3 && (x === 0 || z === 0);      // fenêtres
+                        put(x, y, z, win || (y >= 3 && worn(x, y, z)) ? 0 : ID.mossy_bricks);
+                    }
+                    put(0, 1, -2, 0); put(0, 2, -2, 0);                     // porte
+                    const ring = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+                    for (let y = 1; y < H; y++) { const [x, z] = ring[y % 8]; put(x, y, z, ID.planks); }   // escalier en colimaçon
+                    for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) if (x || z) put(x, H, z, ID.planks);
+                    put(0, H, 0, 0);
+                    for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) { put(x, H + 1, z, ID.mossy_bricks); put(x, H + 2, z, ID.torch); }
+                    put(1, H + 1, 1, ID.chest);
+                    break;
+                }
+                case 'cave': {      // grotte spéciale : arche, couloir en pente, salle aux cristaux
+                    for (let x = -2; x <= 2; x++) for (let y = 1; y <= 4; y++) if (Math.abs(x) === 2 || y === 4) put(x, y, 0, ID.mossy_bricks);
+                    put(-2, 5, 0, ID.torch); put(2, 5, 0, ID.torch);
+                    for (let k = 0; k < 16; k++) for (let x = -1; x <= 1; x++) for (let y = 0; y <= 3; y++) put(x, -k + y, k, 0);   // couloir qui descend
+                    for (let x = -4; x <= 4; x++) for (let z = 15; z <= 23; z++) for (let y = -17; y <= -12; y++) {
+                        const d = (x * x) / 16 + ((z - 19) * (z - 19)) / 16 + ((y + 15) * (y + 15)) / 9;
+                        if (d < 1) put(x, y, z, 0);
+                        else if (d < 1.35 && hash3(p.x + x, y, p.z + z, S + 7230) < 0.2) put(x, y, z, ID.crystal_block);
+                    }
+                    put(0, -17, 19, ID.chest); put(-3, -16, 19, ID.torch); put(3, -16, 19, ID.torch); put(0, -16, 16, ID.torch);
+                    break;
+                }
+                case 'giant_tree': { // arbre géant : tronc 2 × 2, grande couronne
+                    const T = 13 + Math.floor(hash2(p.x, p.z, S + 7240) * 5);
+                    fill(0, 1, 1, T, 0, 1, ID.oak_wood);
+                    for (const [x, z] of [[-1, 0], [2, 1], [0, -1], [1, 2]]) put(x, 1, z, ID.oak_wood);   // racines
+                    for (let dy = -4; dy <= 3; dy++) {
+                        const r = dy < 0 ? 6 + dy / 2 : 5 - dy;
+                        for (let dx = -7; dx <= 8; dx++) for (let dz = -7; dz <= 8; dz++) {
+                            const d = Math.hypot(dx - 0.5, dz - 0.5);
+                            if (d > r) continue;
+                            if (d > r - 1.2 && hash3(p.x + dx, dy, p.z + dz, S + 7241) < 0.4) continue;
+                            const apple = hash3(p.x + dx, T + dy, p.z + dz, S + 1234) < 0.1;
+                            put(dx, T + dy, dz, apple ? ID.apple_leaves : ID.leaves, true);
+                        }
+                    }
+                    break;
+                }
+                case 'giant_crystal':   // cristal géant : socle en cristal (le grand cristal lumineux est un mesh du décor)
+                    for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) if (Math.abs(x) + Math.abs(z) <= 3) put(x, 0, z, ID.crystal_block);
+                    break;
+            }
         },
 
         _buildBase(bx, bz, set) {
@@ -380,6 +589,7 @@
             ch.data[i] = id;
             if (id && y > ch.yHi) ch.yHi = y;
             this._putMod(x, y, z, id);
+            if (LM.decor) LM.decor.onChunk(ch, 'edit');
             // Reconstruit la zone tout de suite, et les voisines si le bloc est en bordure
             this._dirty.add(ch);      // reconstruction différée (file traitée par update, pas de rebuild immédiat)
             for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
@@ -505,6 +715,7 @@
             // Les voisines déjà chargées remettent leurs faces de bordure à jour
             for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nb = this.chunks.get(this.chunkKey(cx + dx, cz + dz)); if (nb) this._dirty.add(nb); }
             this._buildMesh(ch);
+            if (LM.decor) LM.decor.onChunk(ch, 'load');
             return ch;
         },
 
@@ -514,6 +725,7 @@
             this.scene.remove(ch.group);
             this.chunks.delete(this.chunkKey(ch.cx, ch.cz));
             this._dirty.delete(ch);
+            if (LM.decor) LM.decor.onChunk(ch, 'unload');
         },
 
         // ---------------- Maillage : faces visibles + ombrage aux coins ----------------

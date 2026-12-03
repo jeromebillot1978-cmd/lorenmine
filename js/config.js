@@ -5,7 +5,7 @@
 'use strict';
 window.LM = window.LM || {};
 
-LM.VERSION = '2.1.0';
+LM.VERSION = '2.2.0';
 
 LM.CFG = {
     CHUNK: 16,
@@ -80,6 +80,10 @@ LM.BLOCKS = [
     { key: 'workbench',    hard: 1.5, tier: 0, render: 'opaque', tex: { top: 'bench_top', side: 'bench_side', bottom: 'planks' } },
     { key: 'furnace',      hard: 2.0, tier: 1, render: 'opaque', tex: { top: 'furnace_top', side: 'furnace_side', bottom: 'furnace_top' } },
     { key: 'apple_leaves', hard: 0.2, tier: 0, drop: 'apple', render: 'cutout', tex: { all: 'apple_leaves' } },
+    // 2.2 — biomes Volcan et Cristal (ajoutés à la fin : les identifiants existants ne changent pas)
+    { key: 'basalt',        hard: 2.2, tier: 1, render: 'opaque', tex: { top: 'basalt_top', side: 'basalt', bottom: 'basalt' } },
+    { key: 'crystal_block', hard: 3.4, tier: 3, drop: 'crystal', ore: true, render: 'opaque', tex: { all: 'crystal_block' } },
+    { key: 'mossy_bricks',  hard: 2.0, tier: 1, render: 'opaque', tex: { all: 'mossy_bricks' } },
 ];
 LM.BLOCK_ID = {};
 LM.BLOCKS.forEach((b, i) => { if (b) { b.id = i; LM.BLOCK_ID[b.key] = i; } });
@@ -98,6 +102,7 @@ LM.ORES = {
     ruby:     { price: 25,  color: '#d81f4a', shine: '#ff8aa6', layer: 3 },
     diamond:  { price: 60,  color: '#4de3e8', shine: '#d9ffff', layer: 3 },
     lorenite: { price: 150, color: '#9b4dff', shine: '#e2c8ff', layer: 4 },
+    crystal:  { price: 35,  color: '#7fe8ff', shine: '#f2fdff', layer: 1 },    // biome Cristal (surface, loin du camp)
 };
 LM.ORE_KEYS = Object.keys(LM.ORES);
 
@@ -295,3 +300,52 @@ LM.MATS = ['wool', 'leather', 'raw_meat', 'cooked_meat'];
 LM.MAT_COLORS = { wool: '#f4f4f4', leather: '#8b5a2b', raw_meat: '#d9534f', cooked_meat: '#8b4513', armor: '#7a4f2a' };
 LM.LOGIN_REWARDS = [25, 30, 40, 50, 60, 80, 150];
 LM.LEADERBOARDS = { depth: 'lorenmine_depth', lorenite: 'lorenmine_lorenite' };
+
+// ------------------------------------------------------------
+// MINERAIDEX — rareté et lieu d'apparition de chaque minerai (affichage)
+// depth : texte de profondeur (clé de traduction ou plage Y)
+// ------------------------------------------------------------
+LM.DEX = {
+    coal:     { rarity: 'common',    ore: 'coal_ore',     minY: -1,  maxY: 60, where: 'surface' },
+    copper:   { rarity: 'common',    ore: 'copper_ore',   minY: -1,  maxY: 40, where: 'surface' },
+    iron:     { rarity: 'rare',      ore: 'iron_ore',     minY: -1,  maxY: 18, where: 'surface' },
+    gold:     { rarity: 'rare',      ore: 'gold_ore',     minY: -1,  maxY: 9,  where: 'surface' },
+    ruby:     { rarity: 'epic',      ore: 'ruby_ore',     minY: -24, maxY: -1, where: 'deep' },
+    diamond:  { rarity: 'epic',      ore: 'diamond_ore',  minY: -40, maxY: -25, where: 'deep' },
+    crystal:  { rarity: 'epic',      ore: 'crystal_block', where: 'crystal' },
+    lorenite: { rarity: 'legendary', ore: 'lorenite_ore', minY: -96, maxY: -41, where: 'lava' },
+};
+LM.RARITIES = ['common', 'rare', 'epic', 'legendary'];
+LM.RARITY_COLORS = { common: '#b9c2cc', rare: '#4da3ff', epic: '#b45cff', legendary: '#ffb020' };
+// Récompenses de collection (part des minerais découverts)
+LM.DEX_REWARDS = [
+    { pct: 25,  id: 'coins',  value: 0.05 },   // +5 % de pièces
+    { pct: 50,  id: 'speed',  value: 0.10 },   // +10 % de vitesse de minage
+    { pct: 75,  id: 'rare',   value: 0.15 },   // +15 % de minerais rares
+    { pct: 100, id: 'title' },                 // titre « Maître Prospecteur »
+];
+
+// ------------------------------------------------------------
+// CAMP DE BASE — 5 bâtiments, niveaux 1 à 10 (0 = pas construit)
+// cost(level) : coût pour passer au niveau `level` (pièces + minerais spécifiques)
+// ------------------------------------------------------------
+LM.CAMP_MAX = 10;
+LM.BUILDINGS = {
+    house:     { coins: 40,  growth: 1.55, ores: [['copper', 4], ['iron', 3], ['gold', 2], ['ruby', 1]],    pos: [-9, -6] },
+    forge:     { coins: 60,  growth: 1.6,  ores: [['coal', 8], ['iron', 4], ['gold', 2], ['diamond', 1]],   pos: [9, -6] },
+    warehouse: { coins: 50,  growth: 1.5,  ores: [['coal', 6], ['copper', 5], ['iron', 3], ['ruby', 1]],    pos: [-9, 5] },
+    watchtower:{ coins: 80,  growth: 1.6,  ores: [['copper', 6], ['gold', 3], ['ruby', 2], ['diamond', 1]], pos: [9, 5] },
+    lab:       { coins: 120, growth: 1.65, ores: [['iron', 5], ['ruby', 2], ['diamond', 1], ['lorenite', 1]], pos: [0, -11] },
+};
+LM.BUILDING_KEYS = Object.keys(LM.BUILDINGS);
+// Effets par niveau
+LM.CAMP_FX = {
+    houseHealth: 2,          // +2 PV max par niveau
+    houseNpcEvery: 2,        // +1 villageois tous les 2 niveaux
+    forgeSpeed: 0.04,        // +4 % de vitesse de minage par niveau
+    forgeDiscount: 0.025,    // -2,5 % sur les achats de la boutique par niveau
+    warehouseSlots: 40,      // +40 places dans le sac par niveau
+    towerRadius: [10, 3],    // rayon de détection : 10 + 3 par niveau
+    labRareChance: 0.006,    // +0,6 % par niveau : un minerai rare de la couche en cassant la pierre
+    labPassives: [3, 6, 9],  // niveaux qui débloquent les bonus passifs (régénération, ventes, minage)
+};
