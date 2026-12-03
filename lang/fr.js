@@ -173,6 +173,8 @@ LM_LANG.fr = {
     'death.title': 'Tu es mort',
     'death.lost': 'Tu as perdu {n} minerais. Tes pièces et tes outils sont conservés.',
     'death.noLoss': 'Tes pièces et tes outils sont conservés.',
+    'death.recover': 'Regarder une pub pour récupérer vos minerais',
+    'death.recovered': 'Vos minerais sont de retour dans votre sac.',
     'death.respawn': 'Réapparaître à la base',
 
     // ---- Statistiques ----

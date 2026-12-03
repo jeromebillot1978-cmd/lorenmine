@@ -392,6 +392,23 @@ LM.game = {
             });
         });
         $('btn-home').addEventListener('click', () => this.goHome());
+        $('btn-recover').addEventListener('click', async () => {
+            const btn = $('btn-recover');
+            if (btn.disabled || !this._lostOres) return;
+            btn.disabled = true;
+            const ok = await LM.platform.rewarded();   // pub récompensée : récupère les minerais
+            btn.disabled = false;
+            if (ok) {
+                for (const k of Object.keys(this._lostOres)) {
+                    this.inv[k] = (this.inv[k] || 0) + this._lostOres[k];
+                }
+                this._lostOres = null;
+                btn.hidden = true;
+                document.getElementById('death-text').textContent = LM.t('death.recovered');
+                this._refreshHud();
+                this.saveGame();
+            }
+        });
         $('btn-respawn').addEventListener('click', async () => {
             const btn = $('btn-respawn');
             if (btn.disabled) return;
@@ -686,14 +703,18 @@ LM.game = {
         LM.audio.play('death');
         LM.input.releaseAll();
         let lost = 0;
+        this._lostOres = {};
         if (this.mode === 'survival') {
             this.stats.deaths++;
             for (const k of LM.ORE_KEYS) {
                 const n = Math.floor((this.inv[k] || 0) / 2);
-                if (n > 0) { this.inv[k] -= n; lost += n; if (!this.inv[k]) delete this.inv[k]; }
+                if (n > 0) { this.inv[k] -= n; lost += n; this._lostOres[k] = n; if (!this.inv[k]) delete this.inv[k]; }
             }
         }
         document.getElementById('death-text').textContent = lost > 0 ? LM.t('death.lost', { n: lost }) : LM.t('death.noLoss');
+        // Phase 2 : récupérer les minerais perdus en regardant une pub récompensée
+        const recoverBtn = document.getElementById('btn-recover');
+        recoverBtn.hidden = !(lost > 0 && LM.platform.active);
         LM.ui.open('screen-death');
         this.saveGame();
     },

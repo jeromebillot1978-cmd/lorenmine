@@ -173,6 +173,8 @@ LM_LANG.en = {
     'death.title': 'You died',
     'death.lost': 'You dropped {n} ores. Your coins and tools are safe.',
     'death.noLoss': 'Your coins and tools are safe.',
+    'death.recover': 'Watch an ad to get your ores back',
+    'death.recovered': 'Your ores are back in your bag.',
     'death.respawn': 'Respawn at base',
 
     // ---- Statistics ----

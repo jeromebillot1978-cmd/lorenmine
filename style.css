@@ -349,3 +349,5 @@ body.touch #hotbar { gap: 4px; padding: 4px; }
     body.touch #joystick { width: 118px; height: 118px; }
     #touch-buttons { transform: scale(0.88); transform-origin: bottom right; }
 }
+
+[hidden] { display: none !important; }
