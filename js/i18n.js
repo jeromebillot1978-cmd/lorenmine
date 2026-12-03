@@ -8,15 +8,14 @@ LM.i18n = {
     lang: 'en',
     supported: ['en', 'fr'],
 
-    // Choisit la langue : choix du joueur dans les réglages > langue de la plateforme (Bridge) > anglais.
-    // La langue n'est jamais lue dans le navigateur.
+    // Choisit la langue : réglage du joueur > plateforme (Playgama) > navigateur > anglais
     detect(saved, platformLocale) {
         const pick = (code) => {
             if (!code || typeof code !== 'string') return null;
             const short = code.toLowerCase().slice(0, 2);
             return this.supported.includes(short) ? short : null;
         };
-        return pick(saved) || pick(platformLocale) || 'en';
+        return pick(saved) || pick(platformLocale) || pick(navigator.language) || 'en';
     },
 
     set(lang) {

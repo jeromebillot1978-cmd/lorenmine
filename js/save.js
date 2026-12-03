@@ -15,6 +15,8 @@ LM.save = {
         legacy: 'lorenmine_v8',
         legacyWorld: 'lorenmine_v8_world',
         migrated: 'lorenmine_migrated_v8',
+        login: 'lorenmine_login',
+        daily: 'lorenmine_daily',
     },
 
     _read(key) {
@@ -29,6 +31,7 @@ LM.save = {
         return {
             lang: null,
             volume: 0.8,
+            music: true,
             sensitivity: 8,
             renderDistance: touch ? 64 : 96,
             quality: touch ? 'low' : 'medium',

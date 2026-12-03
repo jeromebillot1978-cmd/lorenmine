@@ -1,5 +1,5 @@
 // ============================================================
-// LorenMine — couche plateforme : Playgama Bridge SDK
+// LorenMine (version CatJer) — couche plateforme : Playgama Bridge SDK
 // Tout ce qui dépend de la plateforme passe par ce fichier :
 // type d'appareil, langue, pause et son imposés, publicités,
 // chargement, et stockage (uniquement via bridge.storage).
@@ -37,12 +37,15 @@ LM.platform = {
             });
             bridge.platform.on(bridge.EVENT_NAME.PAUSE_STATE_CHANGED, (p) => this._setPlatformPause(!!p));
             try { if (bridge.advertisement.interstitialState === 'opened') this._setPlatformPause(true); } catch (e) {}
+            this._initPayments();
         }
         await this.storage.preload(storageKeys || []);
         return this;
     },
 
     _setPlatformPause(p) {
+        // Une pause « pub » n'est acceptée que pendant une pub ou quand la plateforme le demande ;
+        // elle est toujours levée à la fermeture de la pub (voir _adFinished).
         if (p === this.adPlaying) return;
         this.adPlaying = p;
         if (p) { if (this.onAdStart) this.onAdStart(); }
@@ -67,6 +70,25 @@ LM.platform = {
     },
 
     // --------- Publicités ---------
+    // Pub ouverte en ce moment (suivie par le jeu, indépendamment des événements de pause)
+    _adOpen: false,
+    _adOpened() { this._adOpen = true; this._setPlatformPause(true); },
+    // Fin de pub : le jeu reprend toujours, même si la plateforme n'envoie pas « pause = false ».
+    _adFinished() {
+        this._adOpen = false;
+        setTimeout(() => { if (!this._adOpen) this._setPlatformPause(false); }, 250);
+    },
+    // Filet de sécurité : si le jeu est resté en pause « pub » alors qu'aucune pub n'est ouverte,
+    // le premier clic, toucher ou touche du joueur le débloque.
+    clearStalePause() {
+        if (!this.adPlaying || this._adOpen) return;
+        let open = false;
+        try {
+            const ad = bridge.advertisement;
+            open = ad.interstitialState === 'opened' || ad.rewardedState === 'opened' || ad.rewardedState === 'rewarded';
+        } catch (e) {}
+        if (!open) this._setPlatformPause(false);
+    },
     // Interstitiel aux pauses naturelles. Le Bridge décide de la fréquence :
     // un appel trop tôt est ignoré (état « failed ») et le jeu continue aussitôt.
     midgame() {
@@ -78,15 +100,20 @@ LM.platform = {
                 done = true;
                 clearTimeout(timer);
                 try { bridge.advertisement.off(bridge.EVENT_NAME.INTERSTITIAL_STATE_CHANGED, onState); } catch (e) {}
+                if (opened) this._adFinished();
                 resolve(ok);
             };
             const onState = (st) => {
-                if (st === 'opened') opened = true;
+                if (st === 'opened') {
+                    opened = true; this._adOpened();
+                    // Sécurité : une pub qui ne se ferme jamais ne bloque pas le jeu plus d'une minute
+                    clearTimeout(timer); timer = setTimeout(() => finish(true), 60000);
+                }
                 if (st === 'closed') finish(true);
                 if (st === 'failed') finish(false);
             };
             // Sécurité : sans pub ouverte au bout de 3 s, le jeu continue.
-            const timer = setTimeout(() => { if (!opened) finish(false); }, 3000);
+            let timer = setTimeout(() => { if (!opened) finish(false); }, 3000);
             try {
                 bridge.advertisement.on(bridge.EVENT_NAME.INTERSTITIAL_STATE_CHANGED, onState);
                 bridge.advertisement.showInterstitial();
@@ -98,19 +125,106 @@ LM.platform = {
     rewarded(placement) {
         return new Promise((resolve) => {
             if (!this.rewardedSupported) { resolve(false); return; }
-            let rewarded = false;
-            const onState = (st) => {
-                if (st === 'rewarded') rewarded = true;
-                if (st === 'closed' || st === 'failed') {
-                    try { bridge.advertisement.off(bridge.EVENT_NAME.REWARDED_STATE_CHANGED, onState); } catch (e) {}
-                    resolve(rewarded);
-                }
+            let rewarded = false, opened = false, done = false, timer = null;
+            const finish = () => {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                try { bridge.advertisement.off(bridge.EVENT_NAME.REWARDED_STATE_CHANGED, onState); } catch (e) {}
+                if (opened) this._adFinished();
+                resolve(rewarded);
             };
+            const onState = (st) => {
+                if (st === 'opened') {
+                    opened = true; this._adOpened();
+                    // Sécurité : une vidéo qui ne se ferme jamais ne bloque pas le jeu plus de 2 minutes
+                    clearTimeout(timer); timer = setTimeout(finish, 120000);
+                }
+                if (st === 'rewarded') rewarded = true;
+                if (st === 'closed' || st === 'failed') finish();
+            };
+            // Sécurité : sans vidéo ouverte au bout de 5 s, le jeu continue (pub indisponible).
+            timer = setTimeout(() => { if (!opened) finish(); }, 5000);
             try {
                 bridge.advertisement.on(bridge.EVENT_NAME.REWARDED_STATE_CHANGED, onState);
                 bridge.advertisement.showRewarded(placement);
-            } catch (e) { resolve(false); }
+            } catch (e) { finish(); }
         });
+    },
+
+
+    // --------- Classements (Bridge SaaS, déclarés dans playgama-bridge-config.json) ---------
+    get leaderboardsReady() {
+        if (!this.ready) return false;
+        try { return !!bridge.leaderboards && bridge.leaderboards.type !== 'not_available'; } catch (e) { return false; }
+    },
+    submitScore(board, score) {
+        if (!this.leaderboardsReady) return;
+        try { const p = bridge.leaderboards.setScore(board, Math.floor(score)); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignoré */ }
+    },
+    getBoard(board) {
+        return new Promise((resolve) => {
+            if (!this.leaderboardsReady) { resolve(null); return; }
+            try {
+                Promise.resolve(bridge.leaderboards.getEntries(board))
+                    .then(e => resolve(Array.isArray(e) ? e : (e && e.entries) || null))
+                    .catch(() => resolve(null));
+            } catch (e) { resolve(null); }
+        });
+    },
+
+    // --------- Bannières (écrans qui restent ouverts : écran de mort) ---------
+    showBanner(placement) {
+        if (!this.ready) return;
+        try { if (bridge.advertisement.isBannerSupported) bridge.advertisement.showBanner('bottom', placement); } catch (e) { /* ignoré */ }
+    },
+    hideBanner() {
+        if (!this.ready) return;
+        try { bridge.advertisement.hideBanner(); } catch (e) { /* ignoré */ }
+    },
+
+    // --------- Achats in-app ---------
+    // Actifs seulement si Playgama les propose pour ce jeu (bridge.payments.isSupported).
+    paymentsSupported: false,
+    catalog: [],
+    owned: {},
+    _initPayments() {
+        let pay = null;
+        try { pay = bridge.payments; } catch (e) { pay = null; }
+        if (!pay || !pay.isSupported) return;
+        this.paymentsSupported = true;
+        try {
+            // L'onglet Premium n'apparaît que si le catalogue de la console contient nos produits
+            this.paymentsSupported = false;
+            pay.getCatalog().then((items) => {
+                this.catalog = items || [];
+                this.paymentsSupported = this.catalog.some(it => it && LM.PRODUCTS[it.id]);
+            }).catch(() => { this.paymentsSupported = false; });
+            pay.getPurchases().then((list) => {
+                for (const p of list || []) if (LM.PRODUCTS[p.id] && LM.PRODUCTS[p.id].type === 'permanent') this.owned[p.id] = true;
+            }).catch(() => {});
+        } catch (e) { this.paymentsSupported = false; }
+    },
+    priceOf(id) {
+        const it = this.catalog.find(x => x.id === id);
+        return it ? it.price : null;
+    },
+    async purchase(id) {
+        if (!this.paymentsSupported) return false;
+        try {
+            await bridge.payments.purchase(id);
+            if (LM.PRODUCTS[id].type === 'consumable') {
+                try { await bridge.payments.consumePurchase(id); } catch (e) { /* déjà consommé */ }
+            } else this.owned[id] = true;
+            return true;
+        } catch (e) { return false; }
+    },
+    owns(id) { return !!this.owned[id]; },
+
+    // --------- Télémétrie (événements de progression bornés, voir le guide Playgama) ---------
+    track(name, data) {
+        if (!this.ready) return;
+        try { if (bridge.analytics && bridge.analytics.send) bridge.analytics.send(name, data || {}); } catch (e) { /* ignoré */ }
     },
 
     // --------- Stockage (Bridge uniquement) ---------

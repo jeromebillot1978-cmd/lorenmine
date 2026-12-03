@@ -76,6 +76,8 @@ LM.audio = {
         this.refresh();
     },
 
+    musicOn: true,          // réglage « Musique » (Paramètres)
+
     get silent() {
         return this.muted || this.volume <= 0 || !LM.platform.audioAllowed || LM.platform.adPlaying || document.hidden;
     },
@@ -92,7 +94,7 @@ LM.audio = {
         }
         if (this._music) {
             this._music.volume = Math.max(0, Math.min(1, this.volume * 0.45));
-            if (silent || !this._unlocked) this._music.pause();
+            if (silent || !this._unlocked || !this.musicOn) this._music.pause();
             else this._music.play().catch(() => {});
         }
         const btn = document.getElementById('btn-sound');

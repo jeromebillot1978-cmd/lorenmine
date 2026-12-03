@@ -46,9 +46,10 @@
     }
     function getBiome(x, z) {
         const b = fbm(x * 0.008, z * 0.008, C.SEED + 5000, 3);
-        if (b < 0.35) return 'plains';
-        if (b < 0.55) return 'forest';
-        if (b < 0.75) return 'hills';
+        // Seuils ajustés à la répartition réelle du bruit (0,08 à 0,46 sur tout le monde)
+        if (b < 0.20) return fbm(x * 0.01, z * 0.01, C.SEED + 6000, 2) > 0.33 ? 'desert' : 'plains';
+        if (b < 0.29) return 'forest';
+        if (b < 0.36) return 'hills';
         return 'mountains';
     }
     function terrainHeight(x, z) {
@@ -59,6 +60,7 @@
         let h;
         switch (biome) {
             case 'plains': h = 4 + base * 4 + detail * 1.5; break;
+            case 'desert': h = 4 + base * 4 + detail * 1.5; break;     // même relief que les plaines : seule la surface change
             case 'forest': h = 5 + base * 6 + detail * 2; break;
             case 'hills': h = 6 + base * 12 + hillsF * 8 + detail * 2; break;
             case 'mountains': h = 10 + base * 22 + hillsF * 15 + detail * 3; break;
@@ -247,16 +249,18 @@
                     const h = this._height(x, z);
                     const raw = h - this.heightOffset;          // relief d'origine (biomes, eau, neige)
                     const water = isWater(x, z, raw);
-                    set(lx, 0, lz, ID.bedrock);
-                    for (let y = 1; y <= h; y++) {
+                    set(lx, YMIN, lz, ID.bedrock);          // socle indestructible à Y_MIN
+                    for (let y = YMIN + 1; y <= h; y++) {   // le sous-sol descend jusqu'aux couches profondes
                         let id;
                         if (y === h) {
                             if (water) id = ID.sand;
                             else if (raw > 34) id = ID.snow;
                             else if (raw > 25) id = ID.stone;
-                            else if (raw < 5) id = ID.sand;
+                            else if (raw < 5 || getBiome(x, z) === 'desert') id = ID.sand;
                             else id = ID.grass;
                         } else if (y >= h - 2) id = ID.dirt;
+                        else if (y <= -56 && hash3(x >> 2, y >> 2, z >> 2, C.SEED + 900) < 0.22) id = ID.lava;   // Lava Depths
+                        else if (y <= -80) id = this._oreAt(x, y, z) || ID.obsidian;                              // Abysse (couche 5)
                         else id = this._oreAt(x, y, z) || ID.stone;
                         set(lx, y, lz, id);
                     }
@@ -280,9 +284,23 @@
                         for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
                             if (dy <= 0 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
                             if (dy === 2 && Math.abs(dx) + Math.abs(dz) > 1) continue;
-                            set(lx0 + dx, top + dy, lz0 + dz, ID.leaves, true);
+                            const apple = hash3(tx + dx, top + dy, tz + dz, C.SEED + 1234) < 0.12;
+                            set(lx0 + dx, top + dy, lz0 + dz, apple ? ID.apple_leaves : ID.leaves, true);
                         }
                     }
+                }
+            }
+            // Cactus dans le désert : colonnes de 2 à 4 blocs sur le sable
+            for (let tz = bz - 2; tz < bz + CS + 2; tz++) {
+                for (let tx = bx - 2; tx < bx + CS + 2; tx++) {
+                    if (getBiome(tx, tz) !== 'desert') continue;
+                    if (hash2(tx, tz, C.SEED + 4444) >= 0.015) continue;
+                    const h = this._height(tx, tz);
+                    const raw = h - this.heightOffset;
+                    if (isWater(tx, tz, raw) || raw <= 4) continue;
+                    if (this.mode === 'survival' && Math.abs(tx) <= 6 && Math.abs(tz) <= 6) continue;
+                    const n = 2 + Math.floor(hash2(tx, tz, 79) * 3);
+                    for (let i = 1; i <= n; i++) set(tx - bx, h + i, tz - bz, ID.cactus);
                 }
             }
             // Comptoir du marchand (mode Survival)
@@ -301,7 +319,7 @@
         _oreAt(x, y, z) {
             for (let k = 0; k < LM.ORE_GEN.length; k++) {
                 const g = LM.ORE_GEN[k];
-                if (y > g.maxY) continue;
+                if (y > g.maxY || y < (g.minY === undefined ? -Infinity : g.minY)) continue;
                 // Filons : un tirage par groupe de 2×2×2 blocs, puis un tirage par bloc
                 if (hash3(x >> 1, y >> 1, z >> 1, C.SEED + 300 + k * 17) < g.chance * 2.2 &&
                     hash3(x, y, z, C.SEED + 400 + k * 17) < 0.55) return ID[g.block];
@@ -346,8 +364,9 @@
             if (y < YMIN || y > C.Y_MAX) return 0;
             const ch = this.getChunkAt(x, z);
             if (ch) return ch.data[idx(x - ch.cx * CS, y, z - ch.cz * CS)];
-            if (y < 0) return 0;
-            return y <= this._height(x, z) ? ID.stone : 0;
+            // Zone voisine non chargée : traitée comme pleine, donc pas de faces inutiles en bordure
+            // (les faces seront dessinées quand la zone voisine se chargera)
+            return ID.stone;
         },
 
         // Pose ou retire un bloc (id 0 = retirer). Renvoie true si le monde a changé.
@@ -362,7 +381,7 @@
             if (id && y > ch.yHi) ch.yHi = y;
             this._putMod(x, y, z, id);
             // Reconstruit la zone tout de suite, et les voisines si le bloc est en bordure
-            this._buildMesh(ch);
+            this._dirty.add(ch);      // reconstruction différée (file traitée par update, pas de rebuild immédiat)
             for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
                 if (!dx && !dz) continue;
                 const nx = lx + dx, nz = lz + dz;
@@ -436,6 +455,14 @@
                     if (ddx * ddx + ddz * ddz > unloadR2) this._unload(ch);
                 }
             }
+            // Zones modifiées ou en bordure : reconstruites en premier, 2 par image au plus (le chargement ne les bloque pas)
+            let rebuilt = 0;
+            for (const ch of this._dirty) {
+                if (rebuilt >= 2) break;
+                this._dirty.delete(ch);
+                if (this.chunks.get(this.chunkKey(ch.cx, ch.cz)) === ch) this._buildMesh(ch);
+                rebuilt++;
+            }
             const t0 = performance.now();
             let loaded = 0;
             while (this._queue.length && performance.now() - t0 < budgetMs) {
@@ -443,12 +470,6 @@
                 if (this.chunks.has(this.chunkKey(cx, cz))) continue;
                 this._load(cx, cz);
                 loaded++;
-            }
-            // Zones voisines à remettre à jour (bordures)
-            for (const ch of this._dirty) {
-                if (performance.now() - t0 > budgetMs && loaded) break;
-                this._dirty.delete(ch);
-                if (this.chunks.get(this.chunkKey(ch.cx, ch.cz)) === ch) this._buildMesh(ch);
             }
             // Visibilité selon la distance d'affichage
             const rd2 = (this.renderDistance + CS) * (this.renderDistance + CS);
@@ -481,6 +502,8 @@
             this.scene.add(group);
             const ch = { cx, cz, data, yHi, group, meshes: [], torches: [] };
             this.chunks.set(this.chunkKey(cx, cz), ch);
+            // Les voisines déjà chargées remettent leurs faces de bordure à jour
+            for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nb = this.chunks.get(this.chunkKey(cx + dx, cz + dz)); if (nb) this._dirty.add(nb); }
             this._buildMesh(ch);
             return ch;
         },

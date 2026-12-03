@@ -5,11 +5,11 @@
 'use strict';
 window.LM = window.LM || {};
 
-LM.VERSION = '1.0.0';
+LM.VERSION = '2.1.0';
 
 LM.CFG = {
     CHUNK: 16,
-    Y_MIN: -64,              // réservé aux couches profondes (Phase 2)
+    Y_MIN: -96,              // socle du monde : couches profondes et Abysse (couche 5)
     Y_MAX: 95,
     WORLD_RADIUS: 200,       // le monde fait 400 × 400 blocs
     SEED: 1337,
@@ -24,13 +24,20 @@ LM.CFG = {
     DAY_LENGTH: 360,         // cycle complet en secondes (6 min : ~3,5 min de jour, ~2,4 min de nuit)
     NIGHT_START: 0.8,        // fraction du cycle où la nuit commence
     NIGHT_END: 0.2,
-    START_TIME: 0.32,        // matinée : environ 3 minutes avant la première nuit
+    START_TIME: 0.24,        // matinée ; la toute première journée passe moins vite (FIRST_DAY_RATE) : environ 5 minutes avant la première nuit
+    FIRST_DAY_RATE: 0.6,
+    COMBO_WINDOW: 4,         // s entre deux minerais pour enchaîner un combo
+    COMBO_MAX: 5,
     BASE_SAFE_RADIUS: 14,    // aucun monstre près du comptoir
     TRADE_RADIUS: 5,         // distance pour ouvrir la boutique
     REGEN_DELAY: 6,          // s sans dégâts avant régénération
     REGEN_INTERVAL: 2.5,     // s par point de vie régénéré
     HOME_COOLDOWN: 45,       // s entre deux retours à la base
+    // Bonus de temps de jeu en paliers : de petites récompenses tôt, puis plus grosses (rétention)
+    PLAY_BONUS_STEPS: [{ sec: 120, coins: 25 }, { sec: 240, coins: 50 }, { sec: 420, coins: 150 }, { sec: 720, coins: 250 }],
     FALL_SAFE_SPEED: 14.5,   // ~4 blocs de chute sans dégâts
+    DAILY_COINS: 25,
+    MIDGAME_AD_DELAY: 180,   // secondes minimum entre deux pubs interstitielles
     START_HEALTH: 20,
     MAX_TORCH_LIGHTS: 6,
 };
@@ -66,6 +73,13 @@ LM.BLOCKS = [
     { key: 'lorenite_ore', hard: 6.0, tier: 5, drop: 'lorenite', ore: true, render: 'opaque', tex: { all: 'lorenite_ore' } },
     { key: 'bedrock',      hard: Infinity, tier: 99, drop: null, render: 'opaque', tex: { all: 'bedrock' } },
     { key: 'trader',       hard: Infinity, tier: 99, drop: null, render: 'opaque', tex: { top: 'trader_top', side: 'trader_side', bottom: 'planks' } },
+    { key: 'chest',        hard: 1.2, tier: 0, render: 'opaque', tex: { all: 'planks' } },
+    { key: 'lava',         hard: 1.0, tier: 0, drop: null, render: 'opaque', tex: { all: 'lava' } },   // casser la lave brûle
+    { key: 'obsidian',     hard: 4.5, tier: 4, render: 'opaque', tex: { all: 'obsidian' } },          // Abysse (couche 5)
+    { key: 'cactus',       hard: 0.6, tier: 0, render: 'opaque', tex: { top: 'cactus_top', side: 'cactus_side', bottom: 'cactus_top' } },
+    { key: 'workbench',    hard: 1.5, tier: 0, render: 'opaque', tex: { top: 'bench_top', side: 'bench_side', bottom: 'planks' } },
+    { key: 'furnace',      hard: 2.0, tier: 1, render: 'opaque', tex: { top: 'furnace_top', side: 'furnace_side', bottom: 'furnace_top' } },
+    { key: 'apple_leaves', hard: 0.2, tier: 0, drop: 'apple', render: 'cutout', tex: { all: 'apple_leaves' } },
 ];
 LM.BLOCK_ID = {};
 LM.BLOCKS.forEach((b, i) => { if (b) { b.id = i; LM.BLOCK_ID[b.key] = i; } });
@@ -88,7 +102,14 @@ LM.ORES = {
 LM.ORE_KEYS = Object.keys(LM.ORES);
 
 // Génération des minerais (couche Surface) — y absolu, probabilité par bloc de pierre
+// Couches profondes (Phase 2) : listées d'abord, donc prioritaires dans leur bande.
+//   Deep Mines : rubis (-24 à -1), diamant (-40 à -25), Lorenite (-64 à -41)
 LM.ORE_GEN = [
+    // Abysse (couche 5, sous Y -80) : Lorenite plus fréquente
+    { block: 'lorenite_ore', minY: -96, maxY: -80, chance: 0.03 },
+    { block: 'lorenite_ore', minY: -64, maxY: -41, chance: 0.012 },
+    { block: 'diamond_ore',  minY: -40, maxY: -25, chance: 0.018 },
+    { block: 'ruby_ore',     minY: -24, maxY: -1,  chance: 0.022 },
     { block: 'gold_ore',   maxY: 9,  chance: 0.022 },
     { block: 'iron_ore',   maxY: 18, chance: 0.035 },
     { block: 'copper_ore', maxY: 40, chance: 0.045 },
@@ -97,14 +118,13 @@ LM.ORE_GEN = [
 
 // ------------------------------------------------------------
 // PIOCHES — tier : niveau de minage ; speed : vitesse
-// phase : 2 = prévu pour la Phase 2 (non vendu en Phase 1)
 // ------------------------------------------------------------
 LM.PICKAXES = [
     { key: 'wooden_pickaxe',  tier: 1, speed: 1.6, price: 0,    color: '#a8783c' },
     { key: 'stone_pickaxe',   tier: 2, speed: 2.6, price: 25,   color: '#8d8d8d' },
     { key: 'iron_pickaxe',    tier: 3, speed: 4.0, price: 120,  color: '#e6dbd0' },
-    { key: 'gold_pickaxe',    tier: 4, speed: 5.5, price: 400,  color: '#f2c12e', phase: 2 },
-    { key: 'diamond_pickaxe', tier: 5, speed: 7.5, price: 1200, color: '#4de3e8', phase: 2 },
+    { key: 'gold_pickaxe',    tier: 4, speed: 5.5, price: 400,  color: '#f2c12e' },
+    { key: 'diamond_pickaxe', tier: 5, speed: 7.5, price: 1200, color: '#4de3e8' },
 ];
 LM.HAND = { key: 'hand', tier: 0, speed: 1 };
 
@@ -128,13 +148,93 @@ LM.MONSTERS = {
     skeleton: { color: 0xD8D8C8, size: 0.9, hp: 8,  damage: 2, speed: 2.0, coins: [2, 6],  weight: 25, sound: 320, wave: 'triangle' },
     spider:   { color: 0x2a2a2a, size: 0.7, hp: 6,  damage: 2, speed: 2.6, coins: [2, 5],  weight: 20, sound: 450, wave: 'square' },
     wolf:     { color: 0x606060, size: 0.7, hp: 7,  damage: 3, speed: 2.4, coins: [2, 6],  weight: 15, sound: 260, wave: 'sawtooth' },
+    bear:     { color: 0x5a3a22, size: 1.2, hp: 22, damage: 6, speed: 2.0, coins: [10, 16], weight: 12, sound: 200, wave: 'sawtooth' },
     golem:    { color: 0x707070, size: 1.3, hp: 25, damage: 6, speed: 1.0, coins: [8, 16], weight: 5,  sound: 120, wave: 'square', fromNight: 2 },
 };
 LM.ANIMALS = {
-    sheep:   { body: 0xF5F5F5, head: 0xE8E8E8, size: 0.7, sound: 600 },
-    cow:     { body: 0x6B4423, head: 0x8B5A2B, size: 0.8, sound: 400 },
-    pig:     { body: 0xF5A3A3, head: 0xF08080, size: 0.7, sound: 350 },
-    chicken: { body: 0xFFFFFF, head: 0xFFFFAA, size: 0.5, sound: 900 },
+    // Animaux de la ferme : on peut les attraper ; ils donnent des pièces (viande, laine, lait…)
+    sheep:   { body: 0xF5F5F5, head: 0xE8E8E8, size: 0.7, sound: 600, hp: 5, coins: [3, 6], drops: { wool: [1, 2] } },
+    cow:     { body: 0x6B4423, head: 0x8B5A2B, size: 0.8, sound: 400, hp: 8, coins: [4, 8], drops: { leather: [1, 1], raw_meat: [1, 2] } },
+    pig:     { body: 0xF5A3A3, head: 0xF08080, size: 0.7, sound: 350, hp: 6, coins: [3, 7], drops: { raw_meat: [1, 2] } },
+    chicken: { body: 0xFFFFFF, head: 0xFFFFAA, size: 0.5, sound: 900, hp: 3, coins: [1, 3], drops: { raw_meat: [1, 1] } },
+};
+
+// ------------------------------------------------------------
+// RECETTES DE CRAFT (Phase 2) — ingrédients (objets) -> résultat
+// ------------------------------------------------------------
+LM.RECIPES = [
+    // Établi
+    // À la main (sans station)
+    { id: 'workbench',    station: 'hand',    out: 'workbench', qty: 1, inputs: { planks: 8 } },
+    { id: 'furnace_blk',  station: 'hand',    out: 'furnace',   qty: 1, inputs: { rock: 8 } },
+    { id: 'planks',       station: 'hand',    out: 'planks', qty: 4,  inputs: { oak_wood: 1 } },
+    { id: 'torches',      station: 'hand',    out: 'torch',  qty: 12, inputs: { coal: 2 } },
+    { id: 'arrows',       station: 'bench',   out: 'arrow',  qty: 16, inputs: { copper: 2 } },
+    { id: 'chest',        station: 'bench',   out: 'chest',  qty: 1,  inputs: { planks: 8, iron: 2 } },
+    { id: 'armor',        station: 'bench',   armor: true,    inputs: { leather: 4, wool: 2 } },
+    { id: 'sword_stone',  station: 'bench',   weapon: 'stone_sword', inputs: { planks: 2, rock: 3 } },
+    { id: 'sword_iron',   station: 'bench',   weapon: 'iron_sword',  inputs: { planks: 2, iron: 4 } },
+    { id: 'bow',          station: 'bench',   weapon: 'bow',         inputs: { planks: 3, copper: 2 } },
+    { id: 'pick_stone',   station: 'bench',   pick: 1, inputs: { planks: 3, coal: 2 } },
+    { id: 'pick_iron',    station: 'bench',   pick: 2, inputs: { planks: 2, iron: 3 } },
+    { id: 'pick_gold',    station: 'bench',   pick: 3, inputs: { gold: 4, iron: 2 } },
+    { id: 'pick_diamond', station: 'bench',   pick: 4, inputs: { diamond: 3, gold: 2, planks: 2 } },
+    // Four
+    { id: 'glass',        station: 'furnace', out: 'glass',  qty: 2, inputs: { sand: 2 } },
+    { id: 'bricks',       station: 'furnace', out: 'bricks', qty: 2, inputs: { rock: 2 } },
+    { id: 'cooked_meat',  station: 'furnace', mat: 'cooked_meat', qty: 2, inputs: { raw_meat: 1, coal: 1 } },
+];
+
+// Butin d'un coffre (Phase 2) : deux tirages pondérés par coffre
+LM.CHEST_LOOT = [
+    { w: 4, coins: [15, 40] },
+    { w: 4, item: 'arrow',  qty: [4, 10] },
+    { w: 3, item: 'copper', qty: [2, 5] },
+    { w: 2, item: 'iron',   qty: [1, 3] },
+    { w: 1, item: 'gold',   qty: [1, 2] },
+    { w: 1, item: 'ruby',   qty: [1, 1] },
+];
+
+// ------------------------------------------------------------
+// COMPAGNON (Phase 3) : golem de poche qui suit le joueur et frappe les monstres proches
+// ------------------------------------------------------------
+LM.COMPANION = { price: 60, damage: 2, cooldown: 1.2, range: 3.2, scale: 0.6 };
+
+// ------------------------------------------------------------
+// ÉVÉNEMENTS HEBDOMADAIRES (Phase 3) : un par semaine, en rotation.
+// Objectif à atteindre pendant la semaine -> pièces + badge exclusif (jamais vendu).
+// metric : ore:<clé> (minerai trouvé), kill (monstre vaincu), boss (boss vaincu)
+// bonusOre / bonusChance : minerai bonus à chaque minerai trouvé ; coinMul : pièces des monstres
+// ------------------------------------------------------------
+LM.EVENTS = [
+    { id: 'ruby_week',     metric: 'ore:ruby',     target: 20, bonusOre: 'ruby', bonusChance: 0.3, coinMul: 1, reward: { coins: 150, badge: 'badge_ruby' } },
+    { id: 'monster_week',  metric: 'kill',         target: 30, coinMul: 2, reward: { coins: 150, badge: 'badge_hunter' } },
+    { id: 'lorenite_week', metric: 'ore:lorenite', target: 3,  bonusOre: 'diamond', bonusChance: 0.2, coinMul: 1, reward: { coins: 300, badge: 'badge_lorenite' } },
+    { id: 'boss_week',     metric: 'boss',         target: 2,  coinMul: 1.5, reward: { coins: 250, badge: 'badge_boss' } },
+    { id: 'blood_moon',    metric: 'kill',         target: 60, coinMul: 2, spawnMul: 2, reward: { coins: 200, badge: 'badge_blood' } },
+    { id: 'gold_rush',     metric: 'ore:gold',     target: 15, bonusOre: 'gold', bonusChance: 0.5, coinMul: 1.5, reward: { coins: 200, badge: 'badge_gold' } },
+];
+
+// ------------------------------------------------------------
+// PRODUITS (achats in-app Playgama). Les identifiants doivent exister dans le tableau de bord Playgama.
+// consumable : rechargeable (consommé après livraison) ; permanent : achat unique
+// ------------------------------------------------------------
+LM.PRODUCTS = {
+    coins_500: { type: 'consumable', coins: 500 },
+    vip_pass:  { type: 'permanent', vipBonus: 0.25 },
+};
+
+// ------------------------------------------------------------
+// BOSS (Phase 2) — apparaissent la nuit, tous les `everyNights` nuits à partir de `fromNight`
+// Stone Golem en premier ; Spider Queen et Magma King à venir.
+// ------------------------------------------------------------
+LM.BOSSES = {
+    // arena : rayon (blocs) autour du point d'apparition ; le boss ne sort pas de l'arène
+    stone_golem: { arena: 16, monster: 'golem', hp: 120, scale: 2.2, damage: 8, speed: 1.2, coins: [80, 120], fromNight: 3, everyNights: 3 },
+    // La Spider Queen invoque des araignées tant qu'elle est en vie (summon.every secondes, summon.count par vague, max summon.max vivantes)
+    spider_queen: { arena: 16, monster: 'spider', hp: 180, scale: 2.6, damage: 5, speed: 2.2, coins: [120, 180], fromNight: 4, everyNights: 4, summon: { every: 9, count: 2, max: 6, monster: 'spider' } },
+    // Le Magma King (corps de lave) invoque des zombies et frappe fort ; couleur orange
+    magma_king: { arena: 18, monster: 'golem', hp: 260, scale: 2.8, damage: 10, speed: 1.4, coins: [200, 300], fromNight: 10, everyNights: 10, tint: 0xff5a1f, summon: { every: 12, count: 1, max: 4, monster: 'zombie' } },
 };
 
 // ------------------------------------------------------------
@@ -178,4 +278,20 @@ LM.QUESTS = [
     { id: 'q_ipick',  type: 'buy',   target: 'iron_pickaxe',     count: 1,  reward: { coins: 20 } },
     { id: 'q_gold',   type: 'mine',  targets: ['gold_ore'],      count: 5,  reward: { coins: 60 } },
     { id: 'q_rich',   type: 'earn',  count: 500,                 reward: { coins: 100 } },
+    // Suite de l'aventure : craft, couches profondes, boss, Lorenite
+    { id: 'q_bench',  type: 'craft', target: 'workbench',        count: 1,  reward: { coins: 20 } },
+    { id: 'q_ruby',   type: 'mine',  targets: ['ruby_ore'],      count: 3,  reward: { coins: 80 } },
+    { id: 'q_gpick',  type: 'buy',   target: 'gold_pickaxe',     count: 1,  reward: { coins: 50 } },
+    { id: 'q_boss',   type: 'boss',                              count: 1,  reward: { coins: 150 } },
+    { id: 'q_diamond',type: 'mine',  targets: ['diamond_ore'],   count: 3,  reward: { coins: 200 } },
+    { id: 'q_dpick',  type: 'buy',   target: 'diamond_pickaxe',  count: 1,  reward: { coins: 150 } },
+    { id: 'q_lorenite', type: 'mine', targets: ['lorenite_ore'], count: 1,  reward: { coins: 300 } },
 ];
+
+// ------------------------------------------------------------
+// MATÉRIAUX (animaux), ARMURE, BONUS DE CONNEXION, CLASSEMENTS
+// ------------------------------------------------------------
+LM.MATS = ['wool', 'leather', 'raw_meat', 'cooked_meat'];
+LM.MAT_COLORS = { wool: '#f4f4f4', leather: '#8b5a2b', raw_meat: '#d9534f', cooked_meat: '#8b4513', armor: '#7a4f2a' };
+LM.LOGIN_REWARDS = [25, 30, 40, 50, 60, 80, 150];
+LM.LEADERBOARDS = { depth: 'lorenmine_depth', lorenite: 'lorenmine_lorenite' };

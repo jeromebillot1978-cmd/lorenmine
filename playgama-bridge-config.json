@@ -1,9 +1,29 @@
 {
+    "saas": {
+        "publicToken": "cmx6ifzj1019nhi0gchfsggm3",
+        "leaderboards": {
+            "platforms": ["playgama", "qa_tool"]
+        }
+    },
+    "leaderboards": [
+        { "id": "lorenmine_depth", "isMain": true },
+        { "id": "lorenmine_lorenite" }
+    ],
     "advertisement": {
         "interstitial": {
             "placementFallback": "pause_point",
             "placements": [
                 { "id": "pause_point" }
+            ]
+        },
+        "rewarded": {
+            "placementFallback": "revive",
+            "placements": [
+                { "id": "revive" },
+                { "id": "sell_double" },
+                { "id": "mining_boost" },
+                { "id": "daily_double" },
+                { "id": "bonus_chest" }
             ]
         }
     }

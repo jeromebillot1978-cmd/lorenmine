@@ -5,15 +5,17 @@
 'use strict';
 
 LM.ui = {
+    // Icônes SVG (Playgama : pas d'emoji comme icône) ; l'icône vidéo signale une pub récompensée
+    ICON_VIDEO: '<svg class="svg-ico btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>',
+    ICON_SUN: '<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>',
+    ICON_MOON: '<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></svg>',
+
     $: (id) => document.getElementById(id),
     openPanel: null,
     _layoutMap: null,
     _toastTimers: [],
     _minimapColors: new Map(),
     _shopTab: 'sell',
-    _lastNight: null,
-    ICON_SUN: '<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>',
-    ICON_MOON: '<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></svg>',
 
     init() {
         // Icônes pixel dans tout le HTML
@@ -34,6 +36,7 @@ LM.ui = {
             LM.audio.play('click');
         }));
         this.$('hint-close').addEventListener('click', () => this.hideHint());
+        this.$('btn-eat').addEventListener('click', () => LM.game.eat());
     },
 
     // ---------------- Panneaux ----------------
@@ -41,6 +44,7 @@ LM.ui = {
         if (this.openPanel) this.$(this.openPanel).classList.remove('open');
         this.openPanel = id;
         this.$(id).classList.add('open');
+        if (id === 'screen-death') LM.platform.showBanner('death');
         this.$('modal-backdrop').classList.add('open');
         LM.input.releaseAll();
         LM.input.exitLock();
@@ -49,11 +53,13 @@ LM.ui = {
     close() {
         if (!this.openPanel) return;
         const was = this.openPanel;
+        LM.platform.hideBanner();
         this.$(was).classList.remove('open');
+        if (was === 'panel-shop') setTimeout(() => LM.game.naturalBreakAd(), 300);
         this.openPanel = null;
         this.$('modal-backdrop').classList.remove('open');
         // Les sous-panneaux du menu pause reviennent au menu pause
-        if (['panel-settings', 'panel-controls', 'panel-stats'].includes(was) && LM.game.pauseRequested) { this.open('panel-pause'); return; }
+        if (['panel-settings', 'panel-controls', 'panel-stats', 'panel-goals'].includes(was) && LM.game.pauseRequested) { this.open('panel-pause'); return; }
         LM.game.onPanelChange();
     },
     isOpen(id) { return this.openPanel === id; },
@@ -148,7 +154,7 @@ LM.ui = {
             [this.moveKeys(), 'hint.move'], ['hint.mouse', 'hint.look'], ['hint.holdLeft', 'hint.mine'], ['hint.right', 'hint.place'],
             [this.keyLabel('Space'), 'hint.jump'], ['1–9 / ' + LM.t('hint.wheel'), 'ctl.select'], [this.keyLabel('KeyE'), 'hint.bag'],
             [this.keyLabel('KeyR'), 'ctl.weapon'], [this.keyLabel('KeyB'), 'ctl.shop'], [this.keyLabel('KeyH'), 'ctl.home'],
-            [this.keyLabel('KeyT'), 'ctl.torch'], [this.keyLabel('KeyF'), 'ctl.fly'], ['Shift', 'ctl.down'], [this.keyLabel('KeyP'), 'ctl.pause'],
+            [this.keyLabel('KeyT'), 'ctl.torch'], [this.keyLabel('KeyF'), 'ctl.fly'], [this.keyLabel('KeyG'), 'ctl.eat'], ['Shift', 'ctl.down'], [this.keyLabel('KeyP'), 'ctl.pause'],
         ];
         for (const [k, v] of rows) {
             const li = document.createElement('li');
@@ -259,6 +265,14 @@ LM.ui = {
         this.$('quest-text').textContent = LM.t('quest.' + q.id, { n: q.count }) + '  ' + Math.min(progress, q.count) + '/' + q.count;
         this.$('quest-fill').style.width = Math.min(100, progress / q.count * 100) + '%';
     },
+    renderDaily(c, cur) {
+        const card = this.$('quest-card');
+        card.classList.remove('complete');
+        this.$('quest-icon').src = LM.tex.icon('coin');
+        this.$('quest-title').textContent = LM.t('quest.daily');
+        this.$('quest-text').textContent = LM.t('chal.' + c.id) + '  ' + Math.min(cur, c.target) + '/' + c.target;
+        this.$('quest-fill').style.width = Math.min(100, cur / c.target * 100) + '%';
+    },
     pulseQuest() { const c = this.$('quest-card'); c.classList.remove('pulse'); void c.offsetWidth; c.classList.add('pulse'); },
 
     // ---------------- Sac ----------------
@@ -306,6 +320,10 @@ LM.ui = {
 
     // ---------------- Boutique ----------------
     renderShop() {
+        // Pas d'onglet vide : « Premium » n'apparaît que si la plateforme propose les achats
+        const prem = document.querySelector('#panel-shop .tab[data-tab="premium"]');
+        if (prem) prem.hidden = !LM.platform.paymentsSupported;
+        if (this._shopTab === 'premium' && !LM.platform.paymentsSupported) this._shopTab = 'sell';
         const g = LM.game;
         const box = this.$('shop-content');
         box.innerHTML = '';
@@ -344,17 +362,69 @@ LM.ui = {
                 const all = document.createElement('button');
                 all.className = 'btn primary wide';
                 all.textContent = LM.t('shop.sellAll', { n: total });
-                all.addEventListener('click', () => g.sellAll());
+                all.addEventListener('click', () => g.sellAll(false));
                 box.appendChild(all);
+                if (LM.platform.active) {
+                    const dbl = document.createElement('button');
+                    dbl.className = 'btn wide reward';
+                    dbl.innerHTML = this.ICON_VIDEO + '<span></span>';
+                    dbl.lastChild.textContent = LM.t('shop.sellDouble', { n: total * 2 });
+                    dbl.addEventListener('click', () => g.sellAll(true));
+                    box.appendChild(dbl);
+                }
+            }
+            if (LM.platform.active) {
+                const boost = document.createElement('button');
+                boost.className = 'btn wide reward';
+                boost.innerHTML = this.ICON_VIDEO + '<span></span>';
+                boost.lastChild.textContent = LM.t('shop.boost');
+                boost.addEventListener('click', () => g.boostMining());
+                box.appendChild(boost);
+            }
+        } else if (this._shopTab === 'premium' && LM.platform.paymentsSupported) {
+            if (!LM.platform.paymentsSupported) {
+                const note = document.createElement('p'); note.className = 'muted'; note.textContent = LM.t('pay.unavailable'); box.appendChild(note);
+            } else {
+                for (const id of Object.keys(LM.PRODUCTS)) {
+                    const pr = LM.PRODUCTS[id];
+                    const owned = pr.type === 'permanent' && (g.stats.vip || LM.platform.owns(id));
+                    const price = LM.platform.priceOf(id) || '—';
+                    const desc = pr.coins ? LM.t('prod.' + id + '.desc', { n: pr.coins }) : LM.t('prod.' + id + '.desc', { n: Math.round(pr.vipBonus * 100) });
+                    row(id, LM.t('prod.' + id), desc, owned ? LM.t('shop.owned') : price, !owned, () => g.buyProduct(id), owned);
+                }
+            }
+        } else if (this._shopTab === 'craft') {
+            let station = null;
+            for (const rc of LM.RECIPES) {
+                if (this._stationFilter && rc.station !== this._stationFilter && rc.station !== 'hand') continue;
+                if (rc.station !== station) {
+                    station = rc.station;
+                    const h = document.createElement('div');
+                    h.className = 'shop-sub';
+                    h.textContent = LM.t('shop.station.' + station);
+                    box.appendChild(h);
+                }
+                const cost = Object.keys(rc.inputs).map(k => rc.inputs[k] + ' ' + LM.t('item.' + k)).join(', ');
+                const ok = Object.keys(rc.inputs).every(k => g._stock(k) >= rc.inputs[k]);
+                const stKey = rc.station === 'bench' ? 'workbench' : rc.station;
+                const near = rc.station === 'hand' || g._nearStation(stKey);
+                const key = rc.weapon || rc.mat || rc.out || (rc.pick !== undefined ? LM.PICKAXES[rc.pick].key : 'armor');
+                const owned = (rc.weapon && g.weapons[rc.weapon] !== undefined) || (rc.pick !== undefined && g.pickaxe >= rc.pick) || (rc.armor && g.armor);
+                const plain = rc.weapon || rc.pick !== undefined || rc.armor;
+                const title = plain ? LM.t('item.' + key) : (rc.qty + ' × ' + LM.t('item.' + key));
+                const desc = LM.t('shop.craftCost', { cost }) + (near ? '' : ' · ' + LM.t('shop.needStation', { name: LM.t('item.' + stKey) }));
+                row(key, title, desc, owned ? LM.t('shop.owned') : LM.t('shop.craftBtn'), ok && !owned && near, () => g.craft(rc), owned);
             }
         } else if (this._shopTab === 'upgrades') {
             LM.PICKAXES.forEach((p, i) => {
-                if (p.phase === 2 || i === 0) return;
+                if (i === 0) return;
                 const owned = g.pickaxe >= i;
                 const prevOk = g.pickaxe >= i - 1;
                 row(p.key, LM.t('item.' + p.key), LM.t('shop.pickDesc', { n: p.tier, ore: LM.t('item.' + this._oreForTier(p.tier)) }),
                     owned ? LM.t('shop.owned') : p.price, !owned && prevOk && g.coins >= p.price, () => g.buyPickaxe(i), owned);
             });
+            const hasComp = !!g.stats.companion;
+            row('companion', LM.t('shop.companion'), LM.t('shop.companionDesc'), hasComp ? LM.t('shop.owned') : LM.COMPANION.price, !hasComp && g.coins >= LM.COMPANION.price, () => g.buyCompanion(), hasComp);
             const bpNext = LM.BACKPACK[g.backpack + 1];
             if (bpNext) row('backpack', LM.t('shop.backpack', { n: g.backpack + 2 }), LM.t('shop.backpackDesc', { n: bpNext.capacity }), bpNext.price, g.coins >= bpNext.price, () => g.buyBackpack());
             else row('backpack', LM.t('shop.backpack', { n: g.backpack + 1 }), LM.t('shop.maxed'), LM.t('shop.owned'), false, () => {}, true);
@@ -381,6 +451,95 @@ LM.ui = {
     _oreForTier(t) { return ({ 1: 'copper', 2: 'iron', 3: 'gold', 4: 'diamond', 5: 'lorenite' })[t] || 'coal'; },
 
     // ---------------- Statistiques ----------------
+    // Écran des défis du jour et des succès
+    renderGoals() {
+        const g = LM.game;
+        const chal = this.$('goals-challenges'), ach = this.$('goals-achievements');
+        chal.innerHTML = ''; ach.innerHTML = '';
+        const add = (ul, left, right) => {
+            const li = document.createElement('li');
+            const a = document.createElement('span'); a.textContent = left;
+            const b = document.createElement('kbd'); b.textContent = right;
+            li.append(a, b); ul.appendChild(li);
+        };
+        const d = g.stats.daily && g.stats.daily.date === LM.progress._today() ? g.stats.daily : null;
+        for (const c of LM.progress.todays(g)) {
+            const cur = d ? (d[c.metric] || 0) : 0;
+            const done = d && d.done[c.id];
+            add(chal, LM.t('chal.' + c.id) + ' (+' + c.reward + ')', done ? LM.t('goals.done') : Math.min(cur, c.target) + ' / ' + c.target);
+        }
+        const { ev, st } = LM.progress.currentEvent(g);
+        add(chal, LM.t('evt.' + ev.id), (st.done ? LM.t('goals.done') : Math.min(st.p, ev.target) + ' / ' + ev.target));
+        const badges = Object.keys(g.stats.badges || {}).map(b => LM.t('badge.' + b));
+        add(ach, LM.t('goals.badges'), badges.length ? badges.join(', ') : LM.t('goals.none'));
+        this._renderRewards(g);
+        this.$('goals-board-wrap').hidden = !LM.platform.active;
+        this.$('btn-board').onclick = () => this.showBoard();
+        const got = g.stats.achv || {};
+        for (const a of LM.ACHIEVEMENTS) {
+            add(ach, LM.t('ach.' + a.id) + ' — ' + LM.t('achd.' + a.id), got[a.id] ? LM.t('goals.done') : LM.t('goals.locked'));
+        }
+    },
+
+    _renderRewards(g) {
+        const box = this.$('goals-rewards');
+        box.innerHTML = '';
+        if (!LM.platform.active || g.mode !== 'survival') return;
+        const mk = (label, fn) => {
+            const b = document.createElement('button');
+            b.className = 'btn small reward';
+            b.innerHTML = this.ICON_VIDEO + '<span></span>';
+            b.lastChild.textContent = label;
+            b.addEventListener('click', fn);
+            box.appendChild(b);
+        };
+        if (g.stats.dailyDouble) mk(LM.t('goals.doubleDaily', { n: g.stats.dailyDouble.amount }), () => g.claimDailyDouble());
+        if (g.stats.bonusChest) mk(LM.t('goals.bossChest', { n: g.stats.bonusChest }), () => g.claimBonusChest());
+    },
+
+    async showBoard() {
+        const list = this.$('goals-board');
+        list.innerHTML = '';
+        const entries = await LM.platform.getBoard(LM.LEADERBOARDS.depth);
+        if (!entries || !entries.length) {
+            const li = document.createElement('li');
+            li.textContent = LM.t('goals.boardNone');
+            list.appendChild(li);
+            return;
+        }
+        entries.slice(0, 10).forEach((e, i) => {
+            const li = document.createElement('li');
+            const a = document.createElement('span');
+            a.textContent = (i + 1) + '. ' + (e.name || e.playerName || e.player || '—');
+            const b = document.createElement('kbd');
+            b.textContent = e.score != null ? e.score : (e.value != null ? e.value : '');
+            li.append(a, b);
+            list.appendChild(li);
+        });
+    },
+
+    // Ouvre la boutique sur l'onglet Fabriquer, filtrée sur une station (établi ou four)
+    openStation(key) {
+        this._stationFilter = key === 'workbench' ? 'bench' : key;
+        this._shopTab = 'craft';
+        document.querySelectorAll('#panel-shop .tab').forEach(t => t.classList.toggle('active', t.dataset.tab === 'craft'));
+        this.renderShop();
+        this.open('panel-shop');
+    },
+
+    // Bouton de repas (mobile et PC) : visible s'il reste de la viande cuite
+    renderEat() {
+        const btn = this.$('btn-eat');
+        if (!btn) return;
+        const g = LM.game;
+        const n = g && g.mode === 'survival' && !g.dead && g.mats ? (g.mats.cooked_meat || 0) + (g.inv.apple || 0) : 0;
+        btn.hidden = !n;
+        const img = btn.querySelector('img');
+        if (img && !img.getAttribute('src')) img.src = LM.tex.icon('cooked_meat');
+        btn.querySelector('span').textContent = n;
+        btn.title = LM.t('ctl.eat');
+    },
+
     renderStats() {
         const s = LM.game.stats;
         const list = this.$('stats-list');
@@ -474,6 +633,9 @@ LM.ui = {
         const dmg = this.$('set-damage');
         dmg.checked = s.creativeDamage;
         dmg.onchange = () => { s.creativeDamage = dmg.checked; LM.save.saveSettings(s); };
+        const mus = this.$('set-music');
+        mus.checked = s.music !== false;
+        mus.onchange = () => { s.music = mus.checked; g.applySettings(); LM.save.saveSettings(s); };
         document.querySelectorAll('[data-lang]').forEach(b => {
             b.classList.toggle('active', b.dataset.lang === LM.i18n.lang);
             b.onclick = () => {

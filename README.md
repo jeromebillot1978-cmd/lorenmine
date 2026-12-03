@@ -1,32 +1,42 @@
-# LorenMine – Mine Deeper
+# LorenMine – Mine Deeper (version CatJer Mine)
 
 Free 3D voxel mining game for the browser (PC, mobile, tablet), built for Playgama (Playgama Bridge SDK).
-Mine ores, sell your haul at the Trading Post, upgrade your pickaxe and dig deeper. Creative mode keeps the original sandbox.
+Mine ores, sell your haul, upgrade your pickaxe, dig through five layers down to the Abyss, defeat the night bosses and find the legendary Lorenite. Creative mode keeps the original sandbox.
 
-Jeu de minage voxel 3D gratuit pour navigateur (PC, mobile, tablette), préparé pour Playgama (Playgama Bridge SDK).
-Mine des minerais, vends-les au comptoir, améliore ta pioche et creuse plus profond. Le mode Créatif conserve le bac à sable d'origine.
+Jeu de minage voxel 3D gratuit pour navigateur (PC, mobile, tablette), préparé pour Playgama.
+Cette version est destinée à être publiée comme **mise à jour de la page LorenMine sur Playgama** : mêmes clés de sauvegarde, la progression des joueurs de LorenMine est reprise.
+
+## Playgama
+
+| Fonction | Implémentation |
+| --- | --- |
+| Démarrage | Bridge v2 chargé en premier, `bridge.initialize()` avant le jeu, progression de chargement, `game_ready` sur la première image jouable |
+| Pause et son | `PAUSE_STATE_CHANGED` et `AUDIO_STATE_CHANGED` respectés ; après une pub, le jeu reprend toujours et récupère le clavier |
+| Langue | `bridge.platform.language` (anglais par défaut, français) |
+| Sauvegarde | `bridge.storage` uniquement (cache préchargé, écritures groupées) |
+| Pubs récompensées | `revive` (récupérer les minerais), `sell_double`, `mining_boost`, `daily_double`, `bonus_chest` — icône vidéo, toujours au choix |
+| Interstitiels | `pause_point` : retour à la base, réapparition, et pub du matin reportée à la prochaine pause naturelle (jamais en pleine action) |
+| Bannière | écran de mort uniquement |
+| Classements | Bridge SaaS : `lorenmine_depth` (principal), `lorenmine_lorenite` |
+| Achats | onglet Premium visible seulement si la plateforme propose les achats |
+| Sons | Kenney (CC0), musiques de Tanner Helland (CC BY 4.0, crédits dans les paramètres) |
 
 ## Structure
 
 | Fichier | Rôle |
 | --- | --- |
 | `index.html` | Page du jeu, interface (aucun texte en dur : attributs `data-i18n`) |
-| `style.css` | Interface responsive (mobile d'abord, 800×450 → 1920×1080) |
-| `lib/three.min.js` | Three.js r128, copié localement (licence MIT dans `lib/THREE-LICENSE.txt`) |
-| `lang/en.js`, `lang/fr.js` | Tous les textes : anglais (principal) et français |
-| `js/config.js` | Données du jeu : blocs, minerais, pioches, armes, monstres, boutique, quêtes |
-| `js/i18n.js` | Choix de la langue (choix du joueur > langue de la plateforme via le Bridge > anglais) |
-| `js/platform.js` | Playgama Bridge : appareil, langue, pause et son imposés, pubs, chargement, stockage (bridge.storage uniquement) |
-| `js/audio.js` | Effets sonores (Kenney, CC0) et musique (Tanner Helland, CC BY 4.0) en mp3 dans `audio/` |
-| `playgama-bridge-config.json` | Configuration du Bridge (placements publicitaires) |
-| `js/audio.js` | Sons synthétiques, volume, coupure pendant les pubs, reprise iOS |
-| `js/textures.js` | Textures pixel et icônes générées au lancement |
-| `js/world.js` | Génération, zones, maillage (ombrage aux coins), ciblage précis |
-| `js/player.js` | Physique du joueur à pas fixe (identique à 60, 144 ou 165 Hz) |
-| `js/entities.js` | Monstres, animaux, flèches |
-| `js/save.js` | Sauvegardes Survival / Creative, reprise de l'ancienne sauvegarde v8 |
-| `js/ui.js` | HUD, barre d'objets, sac, comptoir, quêtes, mini-carte, réglages |
-| `js/input.js` | Clavier (touches physiques : WASD / ZQSD), souris, tactile multi-doigts |
-| `js/game.js` | Boucle de jeu, modes, minage, combat, quêtes, jour/nuit, météo |
+| `style.css` | Interface responsive (paysage et portrait, 800×450 → 1920×1080) |
+| `playgama-bridge-config.json` | Configuration du Bridge (emplacements de pubs, classements) |
+| `audio/` | Effets sonores et musiques en mp3 |
+| `lib/three.min.js` | Three.js r128, copié localement (licence MIT) |
+| `lang/en.js`, `lang/fr.js` | Tous les textes |
+| `js/platform.js` | Playgama Bridge : appareil, langue, pause/son, pubs, classements, achats, stockage |
+| `js/config.js` | Blocs, minerais, pioches, armes, monstres, boss, recettes, 18 quêtes |
+| `js/game.js` | Boucle de jeu, minage, combos, combat, boss, quêtes, flèche de guidage, jour/nuit |
+| `js/progress.js` | Défis du jour, succès, événements hebdomadaires |
+| `js/ui.js`, `js/world.js`, `js/entities.js`, `js/player.js`, `js/input.js`, `js/save.js`, `js/audio.js`, `js/textures.js`, `js/i18n.js` | Interface, monde, créatures, joueur, commandes, sauvegarde, son, textures, langues |
 
-Aucune étape de compilation : les fichiers sont servis tels quels (Playgama : zip du dossier avec `index.html` à la racine).
+## Archive pour Playgama
+
+Zipper `index.html`, `style.css`, `favicon.png`, `playgama-bridge-config.json` et les dossiers `js`, `lang`, `lib`, `audio` (index.html à la racine). Aucune étape de compilation.
