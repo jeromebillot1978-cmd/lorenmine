@@ -358,6 +358,12 @@ LM.ui = {
                 boost.addEventListener('click', () => g.boostMining());
                 box.appendChild(boost);
             }
+        } else if (this._shopTab === 'craft') {
+            for (const rc of LM.RECIPES) {
+                const cost = Object.keys(rc.inputs).map(k => rc.inputs[k] + ' ' + LM.t('item.' + k)).join(', ');
+                const ok = Object.keys(rc.inputs).every(k => (g.inv[k] || 0) >= rc.inputs[k]);
+                row(rc.out, rc.qty + ' × ' + LM.t('item.' + rc.out), LM.t('shop.craftCost', { cost }), LM.t('shop.craftBtn'), ok, () => g.craft(rc));
+            }
         } else if (this._shopTab === 'upgrades') {
             LM.PICKAXES.forEach((p, i) => {
                 if (i === 0) return;

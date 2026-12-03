@@ -436,6 +436,21 @@ LM.game = {
         return LM.CREATIVE_BLOCKS.filter(k => this.inv[k] > 0);
     },
 
+    // Craft : consomme les ingrédients et donne le résultat ; rien n'est pris si le sac est plein
+    craft(recipe) {
+        if (this.mode !== 'survival' || this.dead) return false;
+        for (const k in recipe.inputs) if ((this.inv[k] || 0) < recipe.inputs[k]) { LM.audio.play('deny'); LM.ui.toast(LM.t('msg.notEnoughItems'), 'warn'); return false; }
+        const free = this.packCapacity() - this.packUsed() + Object.values(recipe.inputs).reduce((a, b) => a + b, 0);
+        if (free < recipe.qty) { this._msg('full', LM.t('msg.packFull'), 'warn', 3); return false; }
+        for (const k in recipe.inputs) this.removeItem(k, recipe.inputs[k]);
+        this.addItem(recipe.out, recipe.qty);
+        LM.audio.play('pickup');
+        LM.ui.toast(LM.t('msg.crafted', { n: recipe.qty, item: LM.t('item.' + recipe.out) }), 'gold');
+        this._refreshHud();
+        this._saveSoon();
+        return true;
+    },
+
     addItem(key, n) {
         if (this.mode === 'creative') return n;
         const free = this.packCapacity() - this.packUsed();

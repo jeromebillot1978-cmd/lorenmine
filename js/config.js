@@ -144,6 +144,16 @@ LM.ANIMALS = {
 };
 
 // ------------------------------------------------------------
+// RECETTES DE CRAFT (Phase 2) — ingrédients (objets) -> résultat
+// ------------------------------------------------------------
+LM.RECIPES = [
+    { id: 'arrows',  out: 'arrow',  qty: 16, inputs: { copper: 2 } },
+    { id: 'torches', out: 'torch',  qty: 12, inputs: { coal: 2 } },
+    { id: 'glass',   out: 'glass',  qty: 8,  inputs: { iron: 2 } },
+    { id: 'bricks',  out: 'bricks', qty: 12, inputs: { copper: 3, coal: 1 } },
+];
+
+// ------------------------------------------------------------
 // BOSS (Phase 2) — apparaissent la nuit, tous les `everyNights` nuits à partir de `fromNight`
 // Stone Golem en premier ; Spider Queen et Magma King à venir.
 // ------------------------------------------------------------
