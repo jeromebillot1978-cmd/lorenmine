@@ -1823,7 +1823,8 @@ LM.game = {
         const t = Math.ceil(LM.danger.survivalLeft());
         const life = Math.floor(LM.danger.lifeTime());
         const mmss = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-        document.getElementById('play-bonus-text').textContent = ready ? LM.t('bonus.ready') : LM.t('bonus.survival', { t: mmss(t), life: mmss(life) });
+        const keys = this.touchMode ? '' : ' ' + LM.t('bonus.keys', { v: LM.ui.keyLabel('KeyV'), x: LM.ui.keyLabel('KeyX') });
+        document.getElementById('play-bonus-text').textContent = ready ? (this.touchMode ? LM.t('bonus.ready') : LM.t('bonus.readyPc') + keys) : LM.t('bonus.survival', { t: mmss(t), life: mmss(life) });
     },
 
     _refreshHud() {

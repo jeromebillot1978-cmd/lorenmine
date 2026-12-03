@@ -362,7 +362,7 @@ body.touch #hotbar { gap: 4px; padding: 4px; }
 #btn-eat { display: flex; align-items: center; gap: 4px; width: auto; padding: 0 8px; }
 #btn-eat img { width: 22px; height: 22px; image-rendering: pixelated; }
 #btn-eat[hidden] { display: none !important; }
-#play-bonus { position: absolute; top: calc(var(--gap) + var(--safe-t) + 78px); left: calc(var(--gap) + var(--safe-l)); width: 320px; max-width: 42vw; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; color: inherit; text-align: left; }
+#play-bonus { pointer-events: auto; position: absolute; top: calc(var(--gap) + var(--safe-t) + 78px); left: calc(var(--gap) + var(--safe-l)); width: 320px; max-width: 42vw; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; color: inherit; text-align: left; }
 #play-bonus[hidden] { display: none !important; }
 #play-bonus.ready { border-color: #ffd34d; box-shadow: 0 0 12px rgba(255, 211, 77, 0.6); animation: bonusPulse 1.2s ease-in-out infinite; }
 @keyframes bonusPulse { 50% { box-shadow: 0 0 22px rgba(255, 211, 77, 0.95); } }
@@ -516,7 +516,7 @@ body.creative .survival-only { display: none !important; }
 @keyframes drConf { from { transform: translate(-50%, -50%) rotate(0); opacity: 1; } to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--rot)); opacity: 0; } }
 
 /* ------------------------------------------------------------ 2.3 : tension, récompenses, mort */
-#reward-card { position: absolute; right: calc(var(--gap) + var(--safe-r)); top: calc(var(--gap) + var(--safe-t) + 56px); width: 290px; max-width: 46vw; padding: 10px 12px 8px; border-radius: 14px; background: rgba(18, 14, 30, .92); border: 2px solid var(--gold); box-shadow: 0 0 22px rgba(242,193,46,.45); pointer-events: auto; z-index: 12; animation: rwIn .45s cubic-bezier(.2,1.5,.4,1) both; }
+#reward-card { position: fixed; right: calc(var(--gap) + var(--safe-r)); top: calc(var(--gap) + var(--safe-t) + 56px); width: 290px; max-width: 46vw; padding: 10px 12px 8px; border-radius: 14px; background: rgba(18, 14, 30, .92); border: 2px solid var(--gold); box-shadow: 0 0 22px rgba(242,193,46,.45); pointer-events: auto; z-index: 85; animation: rwIn .45s cubic-bezier(.2,1.5,.4,1) both; }
 #reward-card[hidden] { display: none; }
 #reward-card .rw-kicker { font-size: 12px; font-weight: 900; color: var(--gold); text-transform: uppercase; letter-spacing: .05em; }
 #reward-card .rw-loot { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 6px 0 8px; }

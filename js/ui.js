@@ -41,6 +41,8 @@ LM.ui = {
             this.renderCamp();
             LM.audio.play('click');
         }));
+        // 2.3 : la carte de récompense passe au-dessus du HUD, des commandes tactiles et de l'écran « Clique pour jouer »
+        document.body.appendChild(this.$('reward-card'));
         this.$('hint-close').addEventListener('click', () => this.hideHint());
         this.$('btn-eat').addEventListener('click', () => LM.game.eat());
     },
