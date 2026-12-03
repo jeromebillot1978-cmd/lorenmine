@@ -29,6 +29,7 @@ LM.save = {
         return {
             lang: null,
             volume: 0.8,
+            music: true,
             sensitivity: 8,
             renderDistance: touch ? 64 : 96,
             quality: touch ? 'low' : 'medium',

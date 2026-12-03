@@ -346,4 +346,11 @@ LM_LANG.en = {
     'achd.mined_1000': 'Mine 1,000 blocks.',
     'ach.placed_500': 'Builder: 500 blocks placed',
     'achd.placed_500': 'Place 500 blocks.',
+    'item.cactus': 'Cactus',
+    'item.workbench': 'Workbench',
+    'item.furnace': 'Furnace',
+    'shop.station.hand': 'By hand',
+    'shop.needStation': 'needs a {name} nearby',
+    'msg.needStation': 'Stand within 4 blocks of a {name} to craft this.',
+    'settings.music': 'Background music',
 };

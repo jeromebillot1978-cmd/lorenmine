@@ -346,4 +346,11 @@ LM_LANG.fr = {
     'achd.mined_1000': 'Minez 1 000 blocs.',
     'ach.placed_500': 'Bâtisseur : 500 blocs posés',
     'achd.placed_500': 'Posez 500 blocs.',
+    'item.cactus': 'Cactus',
+    'item.workbench': 'Établi',
+    'item.furnace': 'Four',
+    'shop.station.hand': 'À la main',
+    'shop.needStation': 'nécessite {name} à proximité',
+    'msg.needStation': 'Restez à 4 blocs ou moins de {name} pour fabriquer cet objet.',
+    'settings.music': 'Musique d’ambiance',
 };

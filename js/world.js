@@ -46,9 +46,10 @@
     }
     function getBiome(x, z) {
         const b = fbm(x * 0.008, z * 0.008, C.SEED + 5000, 3);
-        if (b < 0.35) return fbm(x * 0.01, z * 0.01, C.SEED + 6000, 2) > 0.36 ? 'desert' : 'plains';
-        if (b < 0.55) return 'forest';
-        if (b < 0.75) return 'hills';
+        // Seuils ajustés à la répartition réelle du bruit (0,08 à 0,46 sur tout le monde)
+        if (b < 0.20) return fbm(x * 0.01, z * 0.01, C.SEED + 6000, 2) > 0.33 ? 'desert' : 'plains';
+        if (b < 0.29) return 'forest';
+        if (b < 0.36) return 'hills';
         return 'mountains';
     }
     function terrainHeight(x, z) {
@@ -288,6 +289,19 @@
                     }
                 }
             }
+            // Cactus dans le désert : colonnes de 2 à 4 blocs sur le sable
+            for (let tz = bz - 2; tz < bz + CS + 2; tz++) {
+                for (let tx = bx - 2; tx < bx + CS + 2; tx++) {
+                    if (getBiome(tx, tz) !== 'desert') continue;
+                    if (hash2(tx, tz, C.SEED + 4444) >= 0.015) continue;
+                    const h = this._height(tx, tz);
+                    const raw = h - this.heightOffset;
+                    if (isWater(tx, tz, raw) || raw <= 4) continue;
+                    if (this.mode === 'survival' && Math.abs(tx) <= 6 && Math.abs(tz) <= 6) continue;
+                    const n = 2 + Math.floor(hash2(tx, tz, 79) * 3);
+                    for (let i = 1; i <= n; i++) set(tx - bx, h + i, tz - bz, ID.cactus);
+                }
+            }
             // Comptoir du marchand (mode Survival)
             if (this.base) this._buildBase(bx, bz, set);
             // Modifications du joueur (prioritaires)
@@ -349,8 +363,9 @@
             if (y < YMIN || y > C.Y_MAX) return 0;
             const ch = this.getChunkAt(x, z);
             if (ch) return ch.data[idx(x - ch.cx * CS, y, z - ch.cz * CS)];
-            if (y < 0) return 0;
-            return y <= this._height(x, z) ? ID.stone : 0;
+            // Zone voisine non chargée : traitée comme pleine, donc pas de faces inutiles en bordure
+            // (les faces seront dessinées quand la zone voisine se chargera)
+            return ID.stone;
         },
 
         // Pose ou retire un bloc (id 0 = retirer). Renvoie true si le monde a changé.
@@ -486,6 +501,8 @@
             this.scene.add(group);
             const ch = { cx, cz, data, yHi, group, meshes: [], torches: [] };
             this.chunks.set(this.chunkKey(cx, cz), ch);
+            // Les voisines déjà chargées remettent leurs faces de bordure à jour
+            for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nb = this.chunks.get(this.chunkKey(cx + dx, cz + dz)); if (nb) this._dirty.add(nb); }
             this._buildMesh(ch);
             return ch;
         },

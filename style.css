@@ -359,3 +359,6 @@ body.touch #hotbar { gap: 4px; padding: 4px; }
 #boss-fill { height: 100%; width: 100%; background: #d81f4a; transition: width .15s; }
 .shop-sub { font-weight: bold; margin: 8px 0 4px; opacity: .85; }
 #goals-rewards { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+#btn-eat { display: flex; align-items: center; gap: 4px; width: auto; padding: 0 8px; }
+#btn-eat img { width: 22px; height: 22px; image-rendering: pixelated; }
+#btn-eat[hidden] { display: none !important; }

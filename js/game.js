@@ -267,6 +267,7 @@ LM.game = {
     applySettings() {
         const s = this.settings;
         LM.audio.setVolume(s.volume);
+        LM.audio.musicOn = s.music !== false;
         const dpr = window.devicePixelRatio || 1;
         const ratio0 = s.quality === 'low' ? Math.min(dpr, 1) * 0.8 : s.quality === 'high' ? Math.min(dpr, 2) : Math.min(dpr, 1.25);
         const ratio = LM.platform.isTouch ? Math.min(ratio0, 1) : ratio0;
@@ -449,6 +450,10 @@ LM.game = {
     craft(recipe) {
         if (this.mode !== 'survival' || this.dead) return false;
         const fail = (msg) => { LM.audio.play('deny'); LM.ui.toast(msg, 'warn'); return false; };
+        if (recipe.station && recipe.station !== 'hand') {
+            const st = recipe.station === 'bench' ? 'workbench' : recipe.station;
+            if (!this._nearStation(st)) return fail(LM.t('msg.needStation', { name: LM.t('item.' + st) }));
+        }
         if (recipe.weapon && this.weapons[recipe.weapon] !== undefined) return fail(LM.t('msg.alreadyOwned'));
         if (recipe.armor && this.armor) return fail(LM.t('msg.alreadyOwned'));
         if (recipe.pick !== undefined) {
@@ -751,10 +756,22 @@ LM.game = {
         LM.ui.renderGoals();
     },
 
+    // Une station (établi ou four) est utilisable si elle est à 4 blocs ou moins du joueur
+    _nearStation(key) {
+        const P = LM.player.pos;
+        const cx = Math.floor(P.x), cy = Math.floor(P.y), cz = Math.floor(P.z);
+        const id = LM.BLOCK_ID[key];
+        for (let dx = -4; dx <= 4; dx++) for (let dy = -2; dy <= 3; dy++) for (let dz = -4; dz <= 4; dz++) {
+            if (LM.world.get(cx + dx, cy + dy, cz + dz) === id) return true;
+        }
+        return false;
+    },
+
     useSecondary() {
         const hit = this._target;
         if (hit && LM.BLOCKS[hit.id].key === 'trader') { this.tryOpenShop(true); return; }
         if (hit && LM.BLOCKS[hit.id].key === 'chest') { this.openChest(hit); return; }
+        if (hit && this.mode === 'survival' && (LM.BLOCKS[hit.id].key === 'workbench' || LM.BLOCKS[hit.id].key === 'furnace')) { LM.ui.openStation(LM.BLOCKS[hit.id].key); return; }
         if (!this.selected) { this._msg('noplace', LM.t('msg.nothingToPlace'), 'warn', 2); return; }
         this.placeBlock(this.selected);
     },
@@ -1111,6 +1128,7 @@ LM.game = {
         if (this.mode !== 'survival' || this.dead) return;
         if (LM.ui.openPanel && !LM.ui.isOpen('panel-shop')) return;
         if (!this.nearBase()) { if (fromKey) this._msg('far', LM.t('msg.shopFar', { key: LM.ui.keyLabel('KeyH') }), 'warn', 2); return; }
+        LM.ui._stationFilter = null;
         LM.ui.renderShop();
         LM.ui.open('panel-shop');
     },
@@ -1400,6 +1418,7 @@ LM.game = {
     // HUD, MESSAGES, PARTICULES
     // =========================================================
     _refreshHud() {
+        LM.ui.renderEat();
         this._updateBossBar();
         LM.ui.updateHealth(this.health, this.maxHealth());
         LM.ui.updatePack(this.packUsed(), this.packCapacity(), this.mode === 'creative');

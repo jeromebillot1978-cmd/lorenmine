@@ -31,6 +31,7 @@ LM.ui = {
             LM.audio.play('click');
         }));
         this.$('hint-close').addEventListener('click', () => this.hideHint());
+        this.$('btn-eat').addEventListener('click', () => LM.game.eat());
     },
 
     // ---------------- Panneaux ----------------
@@ -376,6 +377,7 @@ LM.ui = {
         } else if (this._shopTab === 'craft') {
             let station = null;
             for (const rc of LM.RECIPES) {
+                if (this._stationFilter && rc.station !== this._stationFilter && rc.station !== 'hand') continue;
                 if (rc.station !== station) {
                     station = rc.station;
                     const h = document.createElement('div');
@@ -385,11 +387,14 @@ LM.ui = {
                 }
                 const cost = Object.keys(rc.inputs).map(k => rc.inputs[k] + ' ' + LM.t('item.' + k)).join(', ');
                 const ok = Object.keys(rc.inputs).every(k => g._stock(k) >= rc.inputs[k]);
+                const stKey = rc.station === 'bench' ? 'workbench' : rc.station;
+                const near = rc.station === 'hand' || g._nearStation(stKey);
                 const key = rc.weapon || rc.mat || rc.out || (rc.pick !== undefined ? LM.PICKAXES[rc.pick].key : 'armor');
                 const owned = (rc.weapon && g.weapons[rc.weapon] !== undefined) || (rc.pick !== undefined && g.pickaxe >= rc.pick) || (rc.armor && g.armor);
                 const plain = rc.weapon || rc.pick !== undefined || rc.armor;
                 const title = plain ? LM.t('item.' + key) : (rc.qty + ' × ' + LM.t('item.' + key));
-                row(key, title, LM.t('shop.craftCost', { cost }), owned ? LM.t('shop.owned') : LM.t('shop.craftBtn'), ok && !owned, () => g.craft(rc), owned);
+                const desc = LM.t('shop.craftCost', { cost }) + (near ? '' : ' · ' + LM.t('shop.needStation', { name: LM.t('item.' + stKey) }));
+                row(key, title, desc, owned ? LM.t('shop.owned') : LM.t('shop.craftBtn'), ok && !owned && near, () => g.craft(rc), owned);
             }
         } else if (this._shopTab === 'upgrades') {
             LM.PICKAXES.forEach((p, i) => {
@@ -493,6 +498,28 @@ LM.ui = {
         });
     },
 
+    // Ouvre la boutique sur l'onglet Fabriquer, filtrée sur une station (établi ou four)
+    openStation(key) {
+        this._stationFilter = key === 'workbench' ? 'bench' : key;
+        this._shopTab = 'craft';
+        document.querySelectorAll('#panel-shop .tab').forEach(t => t.classList.toggle('active', t.dataset.tab === 'craft'));
+        this.renderShop();
+        this.open('panel-shop');
+    },
+
+    // Bouton de repas (mobile et PC) : visible s'il reste de la viande cuite
+    renderEat() {
+        const btn = this.$('btn-eat');
+        if (!btn) return;
+        const g = LM.game;
+        const n = g && g.mode === 'survival' && !g.dead && g.mats ? (g.mats.cooked_meat || 0) : 0;
+        btn.hidden = !n;
+        const img = btn.querySelector('img');
+        if (img && !img.getAttribute('src')) img.src = LM.tex.icon('cooked_meat');
+        btn.querySelector('span').textContent = n;
+        btn.title = LM.t('ctl.eat');
+    },
+
     renderStats() {
         const s = LM.game.stats;
         const list = this.$('stats-list');
@@ -586,6 +613,9 @@ LM.ui = {
         const dmg = this.$('set-damage');
         dmg.checked = s.creativeDamage;
         dmg.onchange = () => { s.creativeDamage = dmg.checked; LM.save.saveSettings(s); };
+        const mus = this.$('set-music');
+        mus.checked = s.music !== false;
+        mus.onchange = () => { s.music = mus.checked; g.applySettings(); LM.save.saveSettings(s); };
         document.querySelectorAll('[data-lang]').forEach(b => {
             b.classList.toggle('active', b.dataset.lang === LM.i18n.lang);
             b.onclick = () => {

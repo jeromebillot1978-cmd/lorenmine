@@ -71,6 +71,9 @@ LM.BLOCKS = [
     { key: 'chest',        hard: 1.2, tier: 0, render: 'opaque', tex: { all: 'planks' } },
     { key: 'lava',         hard: 1.0, tier: 0, drop: null, render: 'opaque', tex: { all: 'lava' } },   // casser la lave brûle
     { key: 'obsidian',     hard: 4.5, tier: 4, render: 'opaque', tex: { all: 'obsidian' } },          // Abysse (couche 5)
+    { key: 'cactus',       hard: 0.6, tier: 0, render: 'opaque', tex: { top: 'cactus_top', side: 'cactus_side', bottom: 'cactus_top' } },
+    { key: 'workbench',    hard: 1.5, tier: 0, render: 'opaque', tex: { top: 'bench_top', side: 'bench_side', bottom: 'planks' } },
+    { key: 'furnace',      hard: 2.0, tier: 1, render: 'opaque', tex: { top: 'furnace_top', side: 'furnace_side', bottom: 'furnace_top' } },
 ];
 LM.BLOCK_ID = {};
 LM.BLOCKS.forEach((b, i) => { if (b) { b.id = i; LM.BLOCK_ID[b.key] = i; } });
@@ -155,8 +158,11 @@ LM.ANIMALS = {
 // ------------------------------------------------------------
 LM.RECIPES = [
     // Établi
-    { id: 'planks',       station: 'bench',   out: 'planks', qty: 4,  inputs: { oak_wood: 1 } },
-    { id: 'torches',      station: 'bench',   out: 'torch',  qty: 12, inputs: { coal: 2 } },
+    // À la main (sans station)
+    { id: 'workbench',    station: 'hand',    out: 'workbench', qty: 1, inputs: { planks: 8 } },
+    { id: 'furnace_blk',  station: 'hand',    out: 'furnace',   qty: 1, inputs: { rock: 8 } },
+    { id: 'planks',       station: 'hand',    out: 'planks', qty: 4,  inputs: { oak_wood: 1 } },
+    { id: 'torches',      station: 'hand',    out: 'torch',  qty: 12, inputs: { coal: 2 } },
     { id: 'arrows',       station: 'bench',   out: 'arrow',  qty: 16, inputs: { copper: 2 } },
     { id: 'chest',        station: 'bench',   out: 'chest',  qty: 1,  inputs: { planks: 8, iron: 2 } },
     { id: 'armor',        station: 'bench',   armor: true,    inputs: { leather: 4, wool: 2 } },
