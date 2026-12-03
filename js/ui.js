@@ -50,7 +50,7 @@ LM.ui = {
         this.openPanel = null;
         this.$('modal-backdrop').classList.remove('open');
         // Les sous-panneaux du menu pause reviennent au menu pause
-        if (['panel-settings', 'panel-controls', 'panel-stats'].includes(was) && LM.game.pauseRequested) { this.open('panel-pause'); return; }
+        if (['panel-settings', 'panel-controls', 'panel-stats', 'panel-goals'].includes(was) && LM.game.pauseRequested) { this.open('panel-pause'); return; }
         LM.game.onPanelChange();
     },
     isOpen(id) { return this.openPanel === id; },
@@ -400,6 +400,29 @@ LM.ui = {
     _oreForTier(t) { return ({ 1: 'copper', 2: 'iron', 3: 'gold', 4: 'diamond', 5: 'lorenite' })[t] || 'coal'; },
 
     // ---------------- Statistiques ----------------
+    // Écran des défis du jour et des succès
+    renderGoals() {
+        const g = LM.game;
+        const chal = this.$('goals-challenges'), ach = this.$('goals-achievements');
+        chal.innerHTML = ''; ach.innerHTML = '';
+        const add = (ul, left, right) => {
+            const li = document.createElement('li');
+            const a = document.createElement('span'); a.textContent = left;
+            const b = document.createElement('kbd'); b.textContent = right;
+            li.append(a, b); ul.appendChild(li);
+        };
+        const d = g.stats.daily && g.stats.daily.date === LM.progress._today() ? g.stats.daily : null;
+        for (const c of LM.CHALLENGES) {
+            const cur = d ? (d[c.metric] || 0) : 0;
+            const done = d && d.done[c.id];
+            add(chal, LM.t('chal.' + c.id) + ' (+' + c.reward + ')', done ? LM.t('goals.done') : Math.min(cur, c.target) + ' / ' + c.target);
+        }
+        const got = g.stats.achv || {};
+        for (const a of LM.ACHIEVEMENTS) {
+            add(ach, LM.t('ach.' + a.id) + ' — ' + LM.t('achd.' + a.id), got[a.id] ? LM.t('goals.done') : LM.t('goals.locked'));
+        }
+    },
+
     renderStats() {
         const s = LM.game.stats;
         const list = this.$('stats-list');

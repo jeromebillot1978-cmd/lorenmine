@@ -380,6 +380,7 @@ LM.game = {
         $('btn-settings').addEventListener('click', () => { LM.ui.bindSettings(); LM.ui.open('panel-settings'); });
         $('btn-controls').addEventListener('click', () => { LM.ui.renderControls(); LM.ui.open('panel-controls'); });
         $('btn-stats').addEventListener('click', () => { LM.ui.renderStats(); LM.ui.open('panel-stats'); });
+        $('btn-goals').addEventListener('click', () => { LM.ui.renderGoals(); LM.ui.open('panel-goals'); });
         $('btn-mode-survival').addEventListener('click', () => { if (this.mode !== 'survival') { this.startMode('survival'); this._refreshPauseMenu(); LM.ui.toast(LM.t('msg.modeSurvival')); } });
         $('btn-mode-creative').addEventListener('click', () => { if (this.mode !== 'creative') { this.startMode('creative'); this._refreshPauseMenu(); LM.ui.toast(LM.t('msg.modeCreative')); } });
         $('btn-day').addEventListener('click', () => this.setTime(0.5));
