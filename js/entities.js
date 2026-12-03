@@ -297,11 +297,6 @@ LM.entities = {
                 for (let k = 0; k < a.legs.length; k++) a.legs[k].rotation.z = Math.sin(a.walk + k * 1.5) * 0.35;
             }
             this._gravity(a, dt);
-            a.soundTimer -= dt;
-            if (a.soundTimer <= 0) {
-                a.soundTimer = 12 + Math.random() * 20;
-                if (dist < 16) LM.audio.tone(LM.ANIMALS[a.type].sound, 0.15, 'sine', 0.015);
-            }
         }
 
         this._updateArrows(dt, ctx);

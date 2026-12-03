@@ -388,7 +388,7 @@ LM.game = {
             return;
         }
         if (code === 'KeyG' && !ui.openPanel) { this.eat(); return; }
-        if (code === 'KeyP') { if (ui.isOpen('panel-pause')) this.resume(); else if (!ui.openPanel) this.openPause(); return; }
+        if (code === 'KeyP') { if (ui.isOpen('panel-pause')) this.resume(); else if (!ui.openPanel) { this.openPause(); this.naturalBreakAd(); } return; }
         if (code === 'KeyE') { this.toggleBag(); return; }
         if (code === 'KeyB') { if (ui.isOpen('panel-shop')) ui.close(); else this.tryOpenShop(true); return; }
         if (this.paused) return;
@@ -406,7 +406,7 @@ LM.game = {
 
     _bindButtons() {
         const $ = (id) => document.getElementById(id);
-        $('btn-pause').addEventListener('click', () => this.openPause());
+        $('btn-pause').addEventListener('click', () => { this.openPause(); this.naturalBreakAd(); });
         $('btn-sound').addEventListener('click', (e) => {
             e.stopPropagation();
             this.settings.muted = !this.settings.muted;
@@ -458,6 +458,7 @@ LM.game = {
             const btn = $('btn-respawn');
             if (btn.disabled) return;
             btn.disabled = true;
+            this._adPending = false; this._lastMidgameAd = Date.now();
             await LM.platform.midgame();        // pub entre la mort et la réapparition (gérée par le SDK)
             btn.disabled = false;
             this.respawn();
@@ -957,11 +958,18 @@ LM.game = {
     },
 
     // Comportements propres aux boss (invocations, etc.)
-    // Pub interstitielle espacée d'au moins 3 minutes, jamais pendant un menu ou après une mort
+    // Pub interstitielle du lever du jour : jamais en pleine action (règle Playgama).
+    // Elle est mise en attente et montrée à la prochaine pause naturelle :
+    // fermeture de la boutique ou pause demandée par le joueur. Espacée d'au moins 3 minutes.
     _midgameAd() {
-        if (this.mode !== 'survival' || this.dead || LM.ui.openPanel || !LM.platform.active) return;
+        if (this.mode !== 'survival' || !LM.platform.active) return;
+        this._adPending = true;
+    },
+    naturalBreakAd() {
+        if (!this._adPending || this.mode !== 'survival' || this.dead || !LM.platform.active) return;
         const now = Date.now();
         if (this._lastMidgameAd && now - this._lastMidgameAd < LM.CFG.MIDGAME_AD_DELAY * 1000) return;
+        this._adPending = false;
         this._lastMidgameAd = now;
         LM.platform.midgame();
     },
@@ -1188,6 +1196,7 @@ LM.game = {
             this._saveSoon();
         };
         // Retour à la surface : moment autorisé pour une pub (gérée par le SDK)
+        this._adPending = false; this._lastMidgameAd = Date.now();
         LM.platform.midgame().then(go);
     },
 
@@ -1415,57 +1424,66 @@ LM.game = {
         this.skyDome = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
         this.skyDome.renderOrder = -1;
         this.scene.add(this.skyDome);
-        this.clouds = new THREE.Group();
+        // Nuages : toutes les parties dans un seul InstancedMesh (1 appel de dessin au lieu de ~64)
         this._cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, fog: false });
-        const box = new THREE.BoxGeometry(1, 1, 1);
         this._cloudData = [];
+        const parts = [];
         for (let i = 0; i < 16; i++) {
-            const g = new THREE.Group();
-            const parts = 3 + Math.floor(Math.random() * 3);
-            for (let k = 0; k < parts; k++) {
-                const m = new THREE.Mesh(box, this._cloudMat);
-                m.scale.set(6 + Math.random() * 6, 3 + Math.random() * 1.5, 4 + Math.random() * 4);
-                m.position.set(k * 4 - parts * 2 + Math.random() * 2, Math.random() * 0.8, Math.random() * 2);
-                g.add(m);
+            const n = 3 + Math.floor(Math.random() * 3);
+            const list = [];
+            for (let k = 0; k < n; k++) {
+                list.push({ sx: 6 + Math.random() * 6, sy: 3 + Math.random() * 1.5, sz: 4 + Math.random() * 4,
+                            x: k * 4 - n * 2 + Math.random() * 2, y: Math.random() * 0.8, z: Math.random() * 2 });
             }
-            this.clouds.add(g);
-            this._cloudData.push({ g, ox: (Math.random() * 2 - 1) * 110, oz: (Math.random() * 2 - 1) * 110, y: 58 + Math.random() * 10 });
+            parts.push(...list);
+            this._cloudData.push({ parts: list, ox: (Math.random() * 2 - 1) * 110, oz: (Math.random() * 2 - 1) * 110, y: 58 + Math.random() * 10 });
         }
+        this.clouds = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this._cloudMat, parts.length);
+        this.clouds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        this.clouds.frustumCulled = false;
+        this._m4 = new THREE.Matrix4();
         this.scene.add(this.clouds);
     },
 
     // Oiseaux qui tournent autour du joueur ; yeux rouges la nuit
     _buildBirds() {
+        // 4 InstancedMesh pour les 12 oiseaux (corps+tête, ailes gauche et droite, yeux) : 4 appels de dessin au lieu de 72.
+        // Plumage clair et bec orange : de vrais oiseaux, plus des blocs noirs qui flottent.
+        const N = 12;
         this._birdEyeMat = new THREE.MeshBasicMaterial({ color: 0x111111, fog: false });
-        const bodyMat = new THREE.MeshLambertMaterial({ color: 0x2a2a33 });
-        const wingMat = new THREE.MeshLambertMaterial({ color: 0x1c1c24, side: THREE.DoubleSide });
-        const bodyG = new THREE.BoxGeometry(0.5, 0.35, 0.9);
-        const headG = new THREE.BoxGeometry(0.32, 0.3, 0.3);
-        const wingG = new THREE.BoxGeometry(1.1, 0.05, 0.45);
-        const eyeG = new THREE.BoxGeometry(0.16, 0.16, 0.12);
-        this.birds = new THREE.Group();
-        this._birds = [];
-        for (let i = 0; i < 12; i++) {
-            const g = new THREE.Group();
-            g.add(new THREE.Mesh(bodyG, bodyMat));
-            const head = new THREE.Mesh(headG, bodyMat);
-            head.position.set(0, 0.1, 0.55);
-            g.add(head);
-            for (const ex of [-0.13, 0.13]) {
-                const eye = new THREE.Mesh(eyeG, this._birdEyeMat);
-                eye.position.set(ex, 0.12, 0.74);
-                g.add(eye);
-            }
-            const pl = new THREE.Group(), pr = new THREE.Group();
-            pl.position.set(-0.25, 0.1, 0); pr.position.set(0.25, 0.1, 0);
-            const wl = new THREE.Mesh(wingG, wingMat); wl.position.x = -0.55;
-            const wr = new THREE.Mesh(wingG, wingMat); wr.position.x = 0.55;
-            pl.add(wl); pr.add(wr);
-            g.add(pl, pr);
-            g.scale.setScalar(1.3 + Math.random() * 0.3);
-            this.birds.add(g);
-            this._birds.push({ g, pl, pr, a: Math.random() * Math.PI * 2, r: 22 + Math.random() * 40, y: 6 + Math.random() * 12, sp: 0.2 + Math.random() * 0.25, dir: Math.random() < 0.5 ? 1 : -1, ph: Math.random() * 10 });
+        const bodyMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+        const wingMat = new THREE.MeshLambertMaterial({ color: 0xc9ced8, side: THREE.DoubleSide });
+        // corps + tête + bec fusionnés en une géométrie à couleurs par sommet
+        const parts = [
+            [new THREE.BoxGeometry(0.5, 0.35, 0.9), 0, 0, 0, 0xe9ecf2],
+            [new THREE.BoxGeometry(0.32, 0.3, 0.3), 0, 0.1, 0.55, 0xf4f5f8],
+            [new THREE.BoxGeometry(0.12, 0.08, 0.22), 0, 0.06, 0.78, 0xf0a030],
+        ];
+        const pos = [], nor = [], col = [];
+        const c = new THREE.Color();
+        for (const [g, x, y, z, hex] of parts) {
+            const ng = g.toNonIndexed(); ng.translate(x, y, z); c.setHex(hex);
+            pos.push(...ng.attributes.position.array); nor.push(...ng.attributes.normal.array);
+            for (let k = 0; k < ng.attributes.position.count; k++) col.push(c.r, c.g, c.b);
         }
+        const bodyG = new THREE.BufferGeometry();
+        bodyG.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        bodyG.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        bodyG.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        const wingG = new THREE.BoxGeometry(1.1, 0.05, 0.45);
+        const eyeG = new THREE.BoxGeometry(0.1, 0.1, 0.06);
+        const mk = (g, m, n) => { const im = new THREE.InstancedMesh(g, m, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; return im; };
+        this._birdBody = mk(bodyG, bodyMat, N);
+        this._birdWingL = mk(wingG, wingMat, N);
+        this._birdWingR = mk(wingG, wingMat, N);
+        this._birdEyes = mk(eyeG, this._birdEyeMat, N * 2);
+        this.birds = new THREE.Group();
+        this.birds.add(this._birdBody, this._birdWingL, this._birdWingR, this._birdEyes);
+        this._birds = [];
+        for (let i = 0; i < N; i++) {
+            this._birds.push({ s: 1.3 + Math.random() * 0.3, a: Math.random() * Math.PI * 2, r: 22 + Math.random() * 40, y: 6 + Math.random() * 12, sp: 0.2 + Math.random() * 0.25, dir: Math.random() < 0.5 ? 1 : -1, ph: Math.random() * 10 });
+        }
+        this._bm = { base: new THREE.Matrix4(), part: new THREE.Matrix4(), rot: new THREE.Matrix4(), out: new THREE.Matrix4(), q: new THREE.Quaternion(), v: new THREE.Vector3(), sc: new THREE.Vector3(), e: new THREE.Euler() };
         this.scene.add(this.birds);
     },
 
@@ -1477,15 +1495,27 @@ LM.game = {
         const pulse = 0.85 + 0.15 * Math.sin(t * 3);
         this._birdEyeMat.color.setRGB(0.07 + night * pulse * 0.93, 0.07 * (1 - night), 0.07 * (1 - night));
         this.birds.visible = this.weather !== 'storm';
-        for (const b of this._birds) {
+        if (!this.birds.visible) return;
+        const M = this._bm;
+        this._birds.forEach((b, i) => {
             b.a += b.sp * b.dir * dt;
-            b.g.position.set(P.x + Math.cos(b.a) * b.r, P.y + b.y + Math.sin(t * 0.8 + b.ph) * 1.2, P.z + Math.sin(b.a) * b.r);
+            M.v.set(P.x + Math.cos(b.a) * b.r, P.y + b.y + Math.sin(t * 0.8 + b.ph) * 1.2, P.z + Math.sin(b.a) * b.r);
             // Orientation : le bec suit la tangente du cercle
-            b.g.rotation.y = b.dir > 0 ? -b.a : Math.PI - b.a;
+            M.q.setFromEuler(M.e.set(0, b.dir > 0 ? -b.a : Math.PI - b.a, 0));
+            M.base.compose(M.v, M.q, M.sc.set(b.s, b.s, b.s));
+            this._birdBody.setMatrixAt(i, M.base);
             const flap = Math.sin(t * 10 + b.ph) * 0.7;
-            b.pl.rotation.z = flap;
-            b.pr.rotation.z = -flap;
-        }
+            // aile = oiseau × pivot à l'épaule × battement × décalage de l'aile
+            for (const [im, sx, sign] of [[this._birdWingL, -0.25, 1], [this._birdWingR, 0.25, -1]]) {
+                M.out.copy(M.base).multiply(M.part.makeTranslation(sx, 0.1, 0)).multiply(M.rot.makeRotationZ(flap * sign)).multiply(M.part.makeTranslation(sx * 2.2, 0, 0));
+                im.setMatrixAt(i, M.out);
+            }
+            for (let k = 0; k < 2; k++) {
+                M.out.copy(M.base).multiply(M.part.makeTranslation(k ? 0.12 : -0.12, 0.14, 0.7));
+                this._birdEyes.setMatrixAt(i * 2 + k, M.out);
+            }
+        });
+        for (const im of [this._birdBody, this._birdWingL, this._birdWingR, this._birdEyes]) im.instanceMatrix.needsUpdate = true;
     },
 
     _updateSkyDome(horizon, P, dt) {
@@ -1503,11 +1533,18 @@ LM.game = {
         // Nuages teintés par le ciel (plus sombres la nuit, plus gris sous la pluie)
         this._cloudMat.color.copy(horizon).lerp(this._white || (this._white = new THREE.Color(0xffffff)), 0.75);
         const wind = (this.weather === 'storm' ? 4 : 2) * dt;
+        let n = 0;
+        const m = this._m4;
         for (const d of this._cloudData) {
             d.ox += wind;
             if (d.ox > 110) d.ox -= 220;
-            d.g.position.set(P.x + d.ox, d.y, P.z + d.oz);
+            const cx = P.x + d.ox, cz = P.z + d.oz;
+            for (const p of d.parts) {
+                m.makeScale(p.sx, p.sy, p.sz).setPosition(cx + p.x, d.y + p.y, cz + p.z);
+                this.clouds.setMatrixAt(n++, m);
+            }
         }
+        this.clouds.instanceMatrix.needsUpdate = true;
     },
 
     _updateSky(dt) {

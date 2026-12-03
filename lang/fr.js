@@ -3,6 +3,7 @@ window.LM_LANG = window.LM_LANG || {};
 LM_LANG.fr = {
     // ---- Interface générale ----
     'ui.sound': 'Son',
+    'settings.credits': 'Musique : « The Forest Awakes » et « Daybreak » de Tanner Helland (CC BY 4.0). Effets sonores : Kenney (CC0). Moteur 3D : three.js (MIT).',
     'ui.pause': 'Pause',
     'ui.close': 'Fermer',
     'ui.cancel': 'Annuler',
@@ -10,7 +11,7 @@ LM_LANG.fr = {
     'ui.gotIt': 'Compris !',
     'ui.coins': 'pièces',
     'ui.clickToPlay': 'Clique pour jouer',
-    'ui.clickToPlaySub': 'La souris contrôle la caméra. Échap pour mettre en pause.',
+    'ui.clickToPlaySub': 'La souris contrôle la caméra. P pour mettre en pause.',
     'loading.tagline': 'Creuse plus profond.',
     'error.title': 'Ton navigateur ne peut pas lancer de jeux 3D',
     'error.webgl': 'WebGL est désactivé ou non pris en charge. Mets ton navigateur à jour ou active l’accélération matérielle.',

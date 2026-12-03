@@ -3,6 +3,7 @@ window.LM_LANG = window.LM_LANG || {};
 LM_LANG.en = {
     // ---- General UI ----
     'ui.sound': 'Sound',
+    'settings.credits': 'Music: “The Forest Awakes” and “Daybreak” by Tanner Helland (CC BY 4.0). Sound effects: Kenney (CC0). 3D engine: three.js (MIT).',
     'ui.pause': 'Pause',
     'ui.close': 'Close',
     'ui.cancel': 'Cancel',
@@ -10,7 +11,7 @@ LM_LANG.en = {
     'ui.gotIt': 'Got it!',
     'ui.coins': 'coins',
     'ui.clickToPlay': 'Click to play',
-    'ui.clickToPlaySub': 'Your mouse controls the camera. Press Esc to pause.',
+    'ui.clickToPlaySub': 'Your mouse controls the camera. Press P to pause.',
     'loading.tagline': 'Mine deeper.',
     'error.title': 'Your browser can’t run 3D games',
     'error.webgl': 'WebGL is turned off or not supported. Try updating your browser or enabling hardware acceleration.',

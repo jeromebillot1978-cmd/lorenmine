@@ -5,6 +5,11 @@
 'use strict';
 
 LM.ui = {
+    // Icônes SVG (Playgama : pas d'emoji comme icône) ; l'icône vidéo signale une pub récompensée
+    ICON_VIDEO: '<svg class="svg-ico btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>',
+    ICON_SUN: '<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>',
+    ICON_MOON: '<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></svg>',
+
     $: (id) => document.getElementById(id),
     openPanel: null,
     _layoutMap: null,
@@ -39,7 +44,6 @@ LM.ui = {
         if (this.openPanel) this.$(this.openPanel).classList.remove('open');
         this.openPanel = id;
         this.$(id).classList.add('open');
-        if (id === 'panel-shop') LM.platform.showBanner('shop');
         if (id === 'screen-death') LM.platform.showBanner('death');
         this.$('modal-backdrop').classList.add('open');
         LM.input.releaseAll();
@@ -51,6 +55,7 @@ LM.ui = {
         const was = this.openPanel;
         LM.platform.hideBanner();
         this.$(was).classList.remove('open');
+        if (was === 'panel-shop') setTimeout(() => LM.game.naturalBreakAd(), 300);
         this.openPanel = null;
         this.$('modal-backdrop').classList.remove('open');
         // Les sous-panneaux du menu pause reviennent au menu pause
@@ -149,7 +154,7 @@ LM.ui = {
             [this.moveKeys(), 'hint.move'], ['hint.mouse', 'hint.look'], ['hint.holdLeft', 'hint.mine'], ['hint.right', 'hint.place'],
             [this.keyLabel('Space'), 'hint.jump'], ['1–9 / ' + LM.t('hint.wheel'), 'ctl.select'], [this.keyLabel('KeyE'), 'hint.bag'],
             [this.keyLabel('KeyR'), 'ctl.weapon'], [this.keyLabel('KeyB'), 'ctl.shop'], [this.keyLabel('KeyH'), 'ctl.home'],
-            [this.keyLabel('KeyT'), 'ctl.torch'], [this.keyLabel('KeyF'), 'ctl.fly'], [this.keyLabel('KeyG'), 'ctl.eat'], ['Shift', 'ctl.down'], ['Esc / ' + this.keyLabel('KeyP'), 'ctl.pause'],
+            [this.keyLabel('KeyT'), 'ctl.torch'], [this.keyLabel('KeyF'), 'ctl.fly'], [this.keyLabel('KeyG'), 'ctl.eat'], ['Shift', 'ctl.down'], [this.keyLabel('KeyP'), 'ctl.pause'],
         ];
         for (const [k, v] of rows) {
             const li = document.createElement('li');
@@ -190,7 +195,7 @@ LM.ui = {
         const totalMin = Math.floor(dayTime * 24 * 60);
         const h = Math.floor(totalMin / 60), m = totalMin % 60;
         this.$('time-value').textContent = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
-        this.$('time-icon').textContent = isNight ? '☾' : '☀';
+        if (this._lastNight !== isNight) { this._lastNight = isNight; this.$('time-icon').innerHTML = isNight ? this.ICON_MOON : this.ICON_SUN; }
         this.$('chip-time').classList.toggle('night', isNight);
     },
     setMiningProgress(p) {
@@ -307,6 +312,10 @@ LM.ui = {
 
     // ---------------- Boutique ----------------
     renderShop() {
+        // Pas d'onglet vide : « Premium » n'apparaît que si la plateforme propose les achats
+        const prem = document.querySelector('#panel-shop .tab[data-tab="premium"]');
+        if (prem) prem.hidden = !LM.platform.paymentsSupported;
+        if (this._shopTab === 'premium' && !LM.platform.paymentsSupported) this._shopTab = 'sell';
         const g = LM.game;
         const box = this.$('shop-content');
         box.innerHTML = '';
@@ -349,20 +358,22 @@ LM.ui = {
                 box.appendChild(all);
                 if (LM.platform.active) {
                     const dbl = document.createElement('button');
-                    dbl.className = 'btn wide';
-                    dbl.textContent = LM.t('shop.sellDouble', { n: total * 2 });
+                    dbl.className = 'btn wide reward';
+                    dbl.innerHTML = this.ICON_VIDEO + '<span></span>';
+                    dbl.lastChild.textContent = LM.t('shop.sellDouble', { n: total * 2 });
                     dbl.addEventListener('click', () => g.sellAll(true));
                     box.appendChild(dbl);
                 }
             }
             if (LM.platform.active) {
                 const boost = document.createElement('button');
-                boost.className = 'btn wide';
-                boost.textContent = LM.t('shop.boost');
+                boost.className = 'btn wide reward';
+                boost.innerHTML = this.ICON_VIDEO + '<span></span>';
+                boost.lastChild.textContent = LM.t('shop.boost');
                 boost.addEventListener('click', () => g.boostMining());
                 box.appendChild(boost);
             }
-        } else if (this._shopTab === 'premium') {
+        } else if (this._shopTab === 'premium' && LM.platform.paymentsSupported) {
             if (!LM.platform.paymentsSupported) {
                 const note = document.createElement('p'); note.className = 'muted'; note.textContent = LM.t('pay.unavailable'); box.appendChild(note);
             } else {
@@ -468,8 +479,9 @@ LM.ui = {
         if (!LM.platform.active || g.mode !== 'survival') return;
         const mk = (label, fn) => {
             const b = document.createElement('button');
-            b.className = 'btn small primary';
-            b.textContent = label;
+            b.className = 'btn small reward';
+            b.innerHTML = this.ICON_VIDEO + '<span></span>';
+            b.lastChild.textContent = label;
             b.addEventListener('click', fn);
             box.appendChild(b);
         };
