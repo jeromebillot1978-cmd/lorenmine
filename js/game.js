@@ -61,10 +61,14 @@ LM.game = {
         this._bindButtons();
         // Pause imposée par la plateforme (pub, onglet caché…) : jeu figé, son coupé, sauvegarde.
         LM.platform.onAdStart = () => { LM.input.releaseAll(); LM.input.exitLock(); LM.audio.refresh(); this.saveAll(); LM.platform.storage.flush(); };
-        LM.platform.onAdEnd = () => { LM.audio.refresh(); };
+        // Fin de pub : le clavier revient au jeu (la fenêtre de pub de la plateforme garde souvent le focus,
+        // ce qui laissait la caméra fonctionner mais plus les déplacements), commandes remises à zéro.
+        LM.platform.onAdEnd = () => { LM.input.releaseAll(); this._focusGame(); LM.audio.refresh(); };
         LM.platform.onAudioChange = () => LM.audio.refresh();
         // Jeu resté figé après une pub (pause jamais levée par la plateforme) : le premier geste le débloque
         ['pointerdown', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, () => LM.platform.clearStalePause(), { capture: true, passive: true }));
+        // Chaque clic ou toucher dans le jeu lui redonne le clavier
+        ['pointerdown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => this._focusGame(), { capture: true, passive: true }));
         this.setTouchMode(LM.platform.isTouch);
         await progress(0.6);
 
@@ -99,6 +103,8 @@ LM.game = {
         }
         this.renderer.setSize(window.innerWidth, window.innerHeight);
         this.renderer.domElement.id = 'game-canvas';
+        this.renderer.domElement.tabIndex = -1;            // focusable : le clavier peut lui revenir après une pub
+        this.renderer.domElement.style.outline = 'none';
         document.body.insertBefore(this.renderer.domElement, document.body.firstChild);
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color(0x87CEEB);
@@ -752,6 +758,12 @@ LM.game = {
     },
 
     /** Récompense de la vidéo « revivre ici » : minerais rendus, vie pleine, sur place. */
+    // Redonne le focus clavier au jeu (iframe du portail)
+    _focusGame() {
+        try { window.focus(); } catch (e) {}
+        try { this.renderer.domElement.focus({ preventScroll: true }); } catch (e) {}
+    },
+
     reviveHere() {
         if (this._lostOres) for (const k in this._lostOres) this.inv[k] = (this.inv[k] || 0) + this._lostOres[k];
         this._lostOres = null;
@@ -761,6 +773,9 @@ LM.game = {
         this.sinceDamage = 99;
         LM.entities.clear();          // les monstres proches disparaissent : pas de mort immédiate
         LM.player.vel.set(0, 0, 0);
+        // Jamais coincé dans un bloc après la réanimation
+        if (LM.player._collides(LM.player.pos.x, LM.player.pos.y, LM.player.pos.z)) LM.player.snapToGround();
+        LM.input.releaseAll();
         LM.ui.close();
         LM.ui.renderHotbar();
         this._refreshHud();
