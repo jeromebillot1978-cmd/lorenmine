@@ -341,8 +341,22 @@ LM.ui = {
                 const all = document.createElement('button');
                 all.className = 'btn primary wide';
                 all.textContent = LM.t('shop.sellAll', { n: total });
-                all.addEventListener('click', () => g.sellAll());
+                all.addEventListener('click', () => g.sellAll(false));
                 box.appendChild(all);
+                if (LM.platform.active) {
+                    const dbl = document.createElement('button');
+                    dbl.className = 'btn wide';
+                    dbl.textContent = LM.t('shop.sellDouble', { n: total * 2 });
+                    dbl.addEventListener('click', () => g.sellAll(true));
+                    box.appendChild(dbl);
+                }
+            }
+            if (LM.platform.active) {
+                const boost = document.createElement('button');
+                boost.className = 'btn wide';
+                boost.textContent = LM.t('shop.boost');
+                boost.addEventListener('click', () => g.boostMining());
+                box.appendChild(boost);
             }
         } else if (this._shopTab === 'upgrades') {
             LM.PICKAXES.forEach((p, i) => {

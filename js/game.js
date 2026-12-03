@@ -145,6 +145,7 @@ LM.game = {
         LM.world.init(this.scene, mode, mods);
         this._resetState(mode);
         if (data) this._applySave(data);
+        if (!fresh) this._dailyBonus();
 
         const P = LM.player;
         let placed = false;
@@ -563,7 +564,8 @@ LM.game = {
             this._msg('tier' + def.tier, LM.t('msg.needPick', { pick: LM.t('item.' + need.key) }), 'warn', 2.5);
             return;
         }
-        this.mining.progress += dt * pick.speed / def.hard;
+        const boost = this.time < (this.boostUntil || 0) ? 1.5 : 1;   // bonus de minage (pub récompensée)
+        this.mining.progress += dt * pick.speed * boost / def.hard;
         this.mining.soundT -= dt;
         if (this.mining.soundT <= 0) { this.mining.soundT = 0.22; LM.audio.play('dig'); }
         LM.ui.setMiningProgress(this.mining.progress);
@@ -770,6 +772,29 @@ LM.game = {
         LM.platform.midgame().then(go);
     },
 
+    // Bonus de minage +50 % pendant 5 minutes, débloqué par une pub récompensée
+    async boostMining() {
+        if (this._busyAd) return;
+        this._busyAd = true;
+        const ok = await LM.platform.rewarded();
+        this._busyAd = false;
+        if (!ok) return;
+        this.boostUntil = this.time + 300;
+        LM.audio.play('pickup');
+        LM.ui.toast(LM.t('msg.boost'), 'gold');
+    },
+
+    // Bonus quotidien : une fois par jour (jour local), en Survival
+    _dailyBonus() {
+        if (this.mode !== 'survival') return;
+        const today = new Date().toISOString().slice(0, 10);
+        const key = 'lorenmine_daily';
+        if (LM.platform.storage.get(key) === today) return;
+        LM.platform.storage.set(key, today);
+        this.addCoins(LM.CFG.DAILY_COINS);
+        LM.ui.toast(LM.t('msg.daily', { n: LM.CFG.DAILY_COINS }), 'gold');
+    },
+
     sellValue() { let t = 0; for (const k of LM.ORE_KEYS) t += (this.inv[k] || 0) * LM.ORES[k].price; return t; },
 
     sell(key) {
@@ -782,9 +807,18 @@ LM.game = {
         this.questEvent('sell', key, 1);
         this._afterShop();
     },
-    sellAll() {
-        const total = this.sellValue();
-        if (!total) return;
+    // Vente de tous les minerais ; avec double = true, une pub récompensée doit être vue avant la vente
+    async sellAll(double) {
+        if (double) {
+            if (this._busyAd) return;
+            this._busyAd = true;
+            const ok = await LM.platform.rewarded();
+            this._busyAd = false;
+            if (!ok) return;
+        }
+        const base = this.sellValue();
+        if (!base) return;
+        const total = double ? base * 2 : base;
         for (const k of LM.ORE_KEYS) delete this.inv[k];
         this.addCoins(total);
         LM.audio.play('sell');

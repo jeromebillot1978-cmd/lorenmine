@@ -31,6 +31,7 @@ LM.CFG = {
     REGEN_INTERVAL: 2.5,     // s par point de vie régénéré
     HOME_COOLDOWN: 45,       // s entre deux retours à la base
     FALL_SAFE_SPEED: 14.5,   // ~4 blocs de chute sans dégâts
+    DAILY_COINS: 25,
     START_HEALTH: 20,
     MAX_TORCH_LIGHTS: 6,
 };
