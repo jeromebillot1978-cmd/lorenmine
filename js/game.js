@@ -920,6 +920,7 @@ LM.game = {
             this._updateBossBar();
             this.stats.bonusChest = (this.stats.bonusChest || 0) + 1;
             this.questEvent('boss', null, 1);
+            LM.platform.track('milestone', { milestone_id: 'boss_defeated', boss_id: mob.key || 'boss' });
             this.bossCooldown = 8;   // pause avant le boss suivant de la file
             this._clearArena();
         }
@@ -1196,6 +1197,7 @@ LM.game = {
         this._lostOres = {};
         if (this.mode === 'survival') {
             this.stats.deaths++;
+            { const q = this.currentQuest(); LM.platform.track('progression_failed', { step_id: q ? q.id : 'all_done', step_index: this.questIndex + 1, night: this.isNight() }); }
             for (const k of LM.ORE_KEYS) {
                 const n = Math.floor((this.inv[k] || 0) / 2);
                 if (n > 0) { this.inv[k] -= n; lost += n; this._lostOres[k] = n; if (!this.inv[k]) delete this.inv[k]; }
@@ -1412,6 +1414,7 @@ LM.game = {
         const q = this.currentQuest();
         if (!q) return;
         const r = q.reward || {};
+        LM.platform.track('progression_completed', { step_id: q.id, step_index: this.questIndex + 1 });
         this.questIndex++;
         this.questProgress = 0;
         LM.audio.play('quest');
@@ -1479,6 +1482,7 @@ LM.game = {
             }
         } else if (!night && this.wasNight && this.mode === 'survival' && !this.dead) {
             this.stats.nights++;
+            if (this.stats.nights <= 3) LM.platform.track('milestone', { milestone_id: 'night_survived', step_index: this.stats.nights });
             LM.progress.checkAchievements(this);
             this._midgameAd();      // au lever du jour : pub interstitielle, espacée
             LM.ui.toast(LM.t('msg.morning'), 'gold');
@@ -1680,7 +1684,30 @@ LM.game = {
     // =========================================================
     // Bonus de temps de jeu : compte à rebours visible, puis bouton à récupérer
     // Bonus à chaque connexion : le compteur repart de zéro à chaque chargement du jeu (non sauvegardé)
-    _playBonusLeft() { return Math.max(0, LM.CFG.PLAY_BONUS_SEC - (this._sessionPlay || 0)); },
+
+    // performance_sample (contrat Playgama) : une mesure agrégée toutes les ~30 s de jeu actif et visible
+    _perfSample(rawDt) {
+        if (!LM.platform.ready) return;
+        const P = this._perf || (this._perf = { t: [], active: 0, start: performance.now() });
+        if (this.paused || document.hidden) { P.start = performance.now() - P.active; return; }
+        P.t.push(rawDt * 1000); P.active += rawDt * 1000;
+        if (P.active < 30000) return;
+        const t = P.t.slice().sort((a, b) => a - b), n = t.length;
+        const q = (p) => t[Math.min(n - 1, Math.floor(n * p))];
+        const fps = t.map(x => 1000 / Math.max(1, x)).sort((a, b) => a - b);
+        const over = (ms) => t.filter(x => x > ms).length;
+        LM.platform.track('performance_sample', {
+            target_fps: 60, window_ms: Math.round(performance.now() - P.start), active_ms: Math.round(P.active), frame_count: n,
+            fps_avg: Math.round(n / (P.active / 1000) * 10) / 10, fps_p10: Math.round(fps[Math.floor(n * 0.1)] * 10) / 10,
+            frame_time_p50_ms: Math.round(q(0.5) * 10) / 10, frame_time_p95_ms: Math.round(q(0.95) * 10) / 10, frame_time_p99_ms: Math.round(q(0.99) * 10) / 10,
+            frame_time_max_ms: Math.round(t[n - 1]), frames_over_50ms: over(50), frames_over_100ms: over(100), frames_over_250ms: over(250),
+            frames_over_500ms: over(500), frames_over_1000ms: over(1000), game_version: LM.VERSION, device: this.touchMode ? 'touch' : 'desktop',
+        });
+        this._perf = { t: [], active: 0, start: performance.now() };
+    },
+
+    _bonusStepDef() { return LM.CFG.PLAY_BONUS_STEPS[this._bonusStep || 0] || null; },
+    _playBonusLeft() { const st = this._bonusStepDef(); return st ? Math.max(0, st.sec - (this._sessionPlay || 0)) : Infinity; },
 
     _checkPlayBonus(dt) {
         this._sessionPlay = (this._sessionPlay || 0) + dt;
@@ -1688,32 +1715,39 @@ LM.game = {
         if (this._bonusT > 0) return;
         this._bonusT = 0.5;
         this._renderPlayBonus();
-        if (this._bonusClaimed || this._bonusNotified) return;
+        if (!this._bonusStepDef() || this._bonusNotified === (this._bonusStep || 0)) return;
         if (this._playBonusLeft() > 0) return;
-        this._bonusNotified = true;
+        this._bonusNotified = this._bonusStep || 0;
+        // Sur ordinateur, la souris est capturée par le jeu : le bonus est récupéré automatiquement
+        if (!this.touchMode) { this.claimPlayBonus(); return; }
         LM.ui.toast(LM.t('bonus.ready'), 'gold');
         LM.audio.play('quest');
     },
 
     claimPlayBonus() {
-        if (this._bonusClaimed || this._playBonusLeft() > 0) return;
-        this._bonusClaimed = true;
-        this.coins += LM.CFG.PLAY_BONUS_COINS;
+        const st = this._bonusStepDef();
+        if (!st || this._playBonusLeft() > 0) return;
+        this._bonusStep = (this._bonusStep || 0) + 1;
+        this.coins += st.coins;
+        this.stats.coinsEarned = (this.stats.coinsEarned || 0) + st.coins;
+        LM.ui.updateCoins(this.coins);
         LM.audio.play('coin');
-        LM.ui.toast(LM.t('msg.playBonus', { n: LM.CFG.PLAY_BONUS_COINS }), 'gold');
+        LM.ui.toast(LM.t('msg.playBonus', { n: st.coins }), 'gold');
+        LM.platform.track('milestone', { milestone_id: 'play_bonus', step_index: this._bonusStep });
         this._renderPlayBonus();
     },
 
     _renderPlayBonus() {
         const el = document.getElementById('play-bonus');
         if (!el) return;
-        if (this._bonusClaimed) { el.hidden = true; return; }
+        const st = this._bonusStepDef();
+        if (!st) { el.hidden = true; return; }
         el.hidden = false;
         const left = this._playBonusLeft();
         const ready = left <= 0;
         el.classList.toggle('ready', ready);
         const t = Math.ceil(left);
-        const txt = ready ? LM.t('bonus.ready') : LM.t('bonus.countdown', { t: Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0') });
+        const txt = ready ? LM.t('bonus.ready') : LM.t('bonus.countdown', { t: Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'), n: st.coins });
         document.getElementById('play-bonus-text').textContent = txt;
     },
 
@@ -1780,10 +1814,12 @@ LM.game = {
     // =========================================================
     _loop() {
         requestAnimationFrame(() => this._loop());
-        const dt = Math.min(this.clock.getDelta(), 0.1);
+        const rawDt = this.clock.getDelta();
+        const dt = Math.min(rawDt, 0.1);
         this.time += dt;
         const P = LM.player;
         const paused = this.paused;
+        this._perfSample(rawDt);
         if (paused) LM.platform.gameplayStop(); else LM.platform.gameplayStart();
         document.getElementById('click-to-play').classList.toggle('show', this.started && this.needClick && !LM.ui.openPanel && !this.dead);
 

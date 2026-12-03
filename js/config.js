@@ -5,7 +5,7 @@
 'use strict';
 window.LM = window.LM || {};
 
-LM.VERSION = '1.0.0';
+LM.VERSION = '2.1.0';
 
 LM.CFG = {
     CHUNK: 16,
@@ -33,8 +33,8 @@ LM.CFG = {
     REGEN_DELAY: 6,          // s sans dégâts avant régénération
     REGEN_INTERVAL: 2.5,     // s par point de vie régénéré
     HOME_COOLDOWN: 45,       // s entre deux retours à la base
-    PLAY_BONUS_SEC: 420,     // bonus de temps de jeu : 7 minutes
-    PLAY_BONUS_COINS: 150,   // pièces données en le récupérant
+    // Bonus de temps de jeu en paliers : de petites récompenses tôt, puis plus grosses (rétention)
+    PLAY_BONUS_STEPS: [{ sec: 120, coins: 25 }, { sec: 240, coins: 50 }, { sec: 420, coins: 150 }, { sec: 720, coins: 250 }],
     FALL_SAFE_SPEED: 14.5,   // ~4 blocs de chute sans dégâts
     DAILY_COINS: 25,
     MIDGAME_AD_DELAY: 180,   // secondes minimum entre deux pubs interstitielles

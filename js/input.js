@@ -73,7 +73,7 @@ LM.input = {
         document.addEventListener('pointerlockerror', () => {
             if (this._lockFromClick) {
                 this._clickFails = (this._clickFails || 0) + 1;
-                if (this._clickFails >= 2) this.dragLook = true;   // capture vraiment impossible ici
+                if (this._clickFails >= 1) this.dragLook = true;   // capture refusée (iframe) : le jeu démarre quand même au premier clic
             }
             this._emit('lockError');
         });

@@ -194,7 +194,12 @@ LM.platform = {
         if (!pay || !pay.isSupported) return;
         this.paymentsSupported = true;
         try {
-            pay.getCatalog().then((items) => { this.catalog = items || []; }).catch(() => {});
+            // L'onglet Premium n'apparaît que si le catalogue de la console contient nos produits
+            this.paymentsSupported = false;
+            pay.getCatalog().then((items) => {
+                this.catalog = items || [];
+                this.paymentsSupported = this.catalog.some(it => it && LM.PRODUCTS[it.id]);
+            }).catch(() => { this.paymentsSupported = false; });
             pay.getPurchases().then((list) => {
                 for (const p of list || []) if (LM.PRODUCTS[p.id] && LM.PRODUCTS[p.id].type === 'permanent') this.owned[p.id] = true;
             }).catch(() => {});
@@ -215,6 +220,12 @@ LM.platform = {
         } catch (e) { return false; }
     },
     owns(id) { return !!this.owned[id]; },
+
+    // --------- Télémétrie (événements de progression bornés, voir le guide Playgama) ---------
+    track(name, data) {
+        if (!this.ready) return;
+        try { if (bridge.analytics && bridge.analytics.send) bridge.analytics.send(name, data || {}); } catch (e) { /* ignoré */ }
+    },
 
     // --------- Stockage (Bridge uniquement) ---------
     // Le jeu lit et écrit de façon synchrone dans un cache chargé au démarrage
