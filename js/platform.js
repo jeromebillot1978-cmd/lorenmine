@@ -43,6 +43,8 @@ LM.platform = {
     },
 
     _setPlatformPause(p) {
+        // Une pause « pub » n'est acceptée que pendant une pub ou quand la plateforme le demande ;
+        // elle est toujours levée à la fermeture de la pub (voir _adFinished).
         if (p === this.adPlaying) return;
         this.adPlaying = p;
         if (p) { if (this.onAdStart) this.onAdStart(); }
@@ -67,6 +69,25 @@ LM.platform = {
     },
 
     // --------- Publicités ---------
+    // Pub ouverte en ce moment (suivie par le jeu, indépendamment des événements de pause)
+    _adOpen: false,
+    _adOpened() { this._adOpen = true; this._setPlatformPause(true); },
+    // Fin de pub : le jeu reprend toujours, même si la plateforme n'envoie pas « pause = false ».
+    _adFinished() {
+        this._adOpen = false;
+        setTimeout(() => { if (!this._adOpen) this._setPlatformPause(false); }, 250);
+    },
+    // Filet de sécurité : si le jeu est resté en pause « pub » alors qu'aucune pub n'est ouverte,
+    // le premier clic, toucher ou touche du joueur le débloque.
+    clearStalePause() {
+        if (!this.adPlaying || this._adOpen) return;
+        let open = false;
+        try {
+            const ad = bridge.advertisement;
+            open = ad.interstitialState === 'opened' || ad.rewardedState === 'opened' || ad.rewardedState === 'rewarded';
+        } catch (e) {}
+        if (!open) this._setPlatformPause(false);
+    },
     // Interstitiel aux pauses naturelles. Le Bridge décide de la fréquence :
     // un appel trop tôt est ignoré (état « failed ») et le jeu continue aussitôt.
     midgame() {
@@ -78,15 +99,20 @@ LM.platform = {
                 done = true;
                 clearTimeout(timer);
                 try { bridge.advertisement.off(bridge.EVENT_NAME.INTERSTITIAL_STATE_CHANGED, onState); } catch (e) {}
+                if (opened) this._adFinished();
                 resolve(ok);
             };
             const onState = (st) => {
-                if (st === 'opened') opened = true;
+                if (st === 'opened') {
+                    opened = true; this._adOpened();
+                    // Sécurité : une pub qui ne se ferme jamais ne bloque pas le jeu plus d'une minute
+                    clearTimeout(timer); timer = setTimeout(() => finish(true), 60000);
+                }
                 if (st === 'closed') finish(true);
                 if (st === 'failed') finish(false);
             };
             // Sécurité : sans pub ouverte au bout de 3 s, le jeu continue.
-            const timer = setTimeout(() => { if (!opened) finish(false); }, 3000);
+            let timer = setTimeout(() => { if (!opened) finish(false); }, 3000);
             try {
                 bridge.advertisement.on(bridge.EVENT_NAME.INTERSTITIAL_STATE_CHANGED, onState);
                 bridge.advertisement.showInterstitial();
@@ -98,18 +124,30 @@ LM.platform = {
     rewarded(placement) {
         return new Promise((resolve) => {
             if (!this.rewardedSupported) { resolve(false); return; }
-            let rewarded = false;
-            const onState = (st) => {
-                if (st === 'rewarded') rewarded = true;
-                if (st === 'closed' || st === 'failed') {
-                    try { bridge.advertisement.off(bridge.EVENT_NAME.REWARDED_STATE_CHANGED, onState); } catch (e) {}
-                    resolve(rewarded);
-                }
+            let rewarded = false, opened = false, done = false, timer = null;
+            const finish = () => {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                try { bridge.advertisement.off(bridge.EVENT_NAME.REWARDED_STATE_CHANGED, onState); } catch (e) {}
+                if (opened) this._adFinished();
+                resolve(rewarded);
             };
+            const onState = (st) => {
+                if (st === 'opened') {
+                    opened = true; this._adOpened();
+                    // Sécurité : une vidéo qui ne se ferme jamais ne bloque pas le jeu plus de 2 minutes
+                    clearTimeout(timer); timer = setTimeout(finish, 120000);
+                }
+                if (st === 'rewarded') rewarded = true;
+                if (st === 'closed' || st === 'failed') finish();
+            };
+            // Sécurité : sans vidéo ouverte au bout de 5 s, le jeu continue (pub indisponible).
+            timer = setTimeout(() => { if (!opened) finish(); }, 5000);
             try {
                 bridge.advertisement.on(bridge.EVENT_NAME.REWARDED_STATE_CHANGED, onState);
                 bridge.advertisement.showRewarded(placement);
-            } catch (e) { resolve(false); }
+            } catch (e) { finish(); }
         });
     },
 

@@ -63,6 +63,8 @@ LM.game = {
         LM.platform.onAdStart = () => { LM.input.releaseAll(); LM.input.exitLock(); LM.audio.refresh(); this.saveAll(); LM.platform.storage.flush(); };
         LM.platform.onAdEnd = () => { LM.audio.refresh(); };
         LM.platform.onAudioChange = () => LM.audio.refresh();
+        // Jeu resté figé après une pub (pause jamais levée par la plateforme) : le premier geste le débloque
+        ['pointerdown', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, () => LM.platform.clearStalePause(), { capture: true, passive: true }));
         this.setTouchMode(LM.platform.isTouch);
         await progress(0.6);
 
