@@ -88,6 +88,7 @@ LM.game = {
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color(0x87CEEB);
         this.scene.fog = new THREE.Fog(0x87CEEB, 40, 96);
+        this._buildSky();
         this.camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 400);
         this.camera.rotation.order = 'YXZ';
         // Lumières
@@ -1367,6 +1368,55 @@ LM.game = {
         }
     },
 
+    // Ciel en dégradé (dôme qui suit le joueur) et nuages qui dérivent lentement
+    _buildSky() {
+        const geo = new THREE.SphereGeometry(300, 24, 14);
+        geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3));
+        this._domeGeo = geo;
+        this.skyDome = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+        this.skyDome.renderOrder = -1;
+        this.scene.add(this.skyDome);
+        this.clouds = new THREE.Group();
+        this._cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, fog: false });
+        const box = new THREE.BoxGeometry(1, 1, 1);
+        this._cloudData = [];
+        for (let i = 0; i < 16; i++) {
+            const g = new THREE.Group();
+            const parts = 3 + Math.floor(Math.random() * 3);
+            for (let k = 0; k < parts; k++) {
+                const m = new THREE.Mesh(box, this._cloudMat);
+                m.scale.set(6 + Math.random() * 6, 3 + Math.random() * 1.5, 4 + Math.random() * 4);
+                m.position.set(k * 4 - parts * 2 + Math.random() * 2, Math.random() * 0.8, Math.random() * 2);
+                g.add(m);
+            }
+            this.clouds.add(g);
+            this._cloudData.push({ g, ox: (Math.random() * 2 - 1) * 110, oz: (Math.random() * 2 - 1) * 110, y: 58 + Math.random() * 10 });
+        }
+        this.scene.add(this.clouds);
+    },
+
+    _updateSkyDome(horizon, P, dt) {
+        this.skyDome.position.copy(P);
+        const top = this._zenith || (this._zenith = new THREE.Color());
+        top.copy(horizon).multiplyScalar(0.58);
+        const pos = this._domeGeo.attributes.position, col = this._domeGeo.attributes.color;
+        const c = this._tmpC || (this._tmpC = new THREE.Color());
+        for (let i = 0; i < pos.count; i++) {
+            const t = Math.max(0, Math.min(1, pos.getY(i) / 300));
+            c.copy(horizon).lerp(top, Math.pow(t, 0.55));
+            col.setXYZ(i, c.r, c.g, c.b);
+        }
+        col.needsUpdate = true;
+        // Nuages teintés par le ciel (plus sombres la nuit, plus gris sous la pluie)
+        this._cloudMat.color.copy(horizon).lerp(this._white || (this._white = new THREE.Color(0xffffff)), 0.75);
+        const wind = (this.weather === 'storm' ? 4 : 2) * dt;
+        for (const d of this._cloudData) {
+            d.ox += wind;
+            if (d.ox > 110) d.ox -= 220;
+            d.g.position.set(P.x + d.ox, d.y, P.z + d.oz);
+        }
+    },
+
     _updateSky(dt) {
         const P = LM.player.pos;
         const angle = (this.dayTime - 0.25) * Math.PI * 2;
@@ -1392,6 +1442,7 @@ LM.game = {
         if (this._flash > 0) { this._flash -= dt; sky.lerp(this._white || (this._white = new THREE.Color(0xdde6ff)), 0.6); this.ambient.intensity += 0.6; }
         this.scene.background.copy(sky);
         this.scene.fog.color.copy(sky);
+        this._updateSkyDome(sky, P, dt);
         // Pluie autour du joueur
         this.rain.visible = this.weather !== 'clear';
         if (this.rain.visible) {
