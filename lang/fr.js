@@ -358,4 +358,10 @@ LM_LANG.fr = {
     'msg.playBonus': 'Bonus de jeu : +{n} pièces pour 7 minutes de jeu !',
     'item.apple': 'Pomme',
     'item.apple_leaves': 'Feuilles à pommes',
+    'npc.line.0': 'Attention aux monstres la nuit !',
+    'npc.line.1': 'Tu as trouvé des pommes dans les arbres ?',
+    'npc.line.2': 'Le marchand paie bien les minerais.',
+    'npc.line.3': 'Prudence, la lave est au fond des mines.',
+    'npc.line.4': "Un bon morceau de viande cuite donne de l'énergie.",
+    'npc.line.5': 'Joli endroit que tu as construit là !',
 };

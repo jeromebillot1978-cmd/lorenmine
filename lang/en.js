@@ -358,4 +358,10 @@ LM_LANG.en = {
     'msg.playBonus': 'Play bonus: +{n} coins for 7 minutes of play!',
     'item.apple': 'Apple',
     'item.apple_leaves': 'Apple Leaves',
+    'npc.line.0': 'Watch out for the monsters at night!',
+    'npc.line.1': 'Have you found any apples in the trees?',
+    'npc.line.2': 'The trader pays well for ores.',
+    'npc.line.3': 'Careful, the lava is deep down.',
+    'npc.line.4': 'A cooked steak keeps you going longer.',
+    'npc.line.5': "Nice place you've built here!",
 };

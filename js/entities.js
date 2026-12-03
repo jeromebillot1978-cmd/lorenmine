@@ -9,6 +9,7 @@ LM.entities = {
     scene: null,
     monsters: [],
     animals: [],
+    npcs: [],
     arrows: [],
     maxMonsters: 8,
     maxAnimals: 12,
@@ -29,6 +30,8 @@ LM.entities = {
         for (const m of this.monsters) this._removeMonster(m);
         for (const a of this.animals) this.scene.remove(a.group);
         for (const p of this.arrows) this.scene.remove(p.mesh);
+        for (const n of this.npcs) this.scene.remove(n.group);
+        this.npcs = [];
         this.monsters = []; this.animals = []; this.arrows = [];
     },
 
@@ -208,6 +211,7 @@ LM.entities = {
 
     // ================= MISE À JOUR =================
     update(dt, ctx) {
+        this._updateNpcs(dt, ctx);
         // ctx : { player, isNight, nightCount, survival, damageEnabled, safe(x,z) }
         const P = ctx.player.pos;
         this._spawnMonsters(dt, ctx);
@@ -345,6 +349,123 @@ LM.entities = {
             this.spawnAnimal(types[Math.floor(Math.random() * types.length)], x, g, z);
             return;
         }
+    },
+
+    // ================= PERSONNAGES (villageois qui se promènent et parlent) =================
+    _npcLooks: [
+        { name: 'Léo', shirt: 0x3b6fd8, hair: 0x4a2f1a, hat: null },
+        { name: 'Mila', shirt: 0xd84a7a, hair: 0x1a1a1a, hat: null },
+        { name: 'Tom', shirt: 0x7a5a2b, hair: 0xc8a040, hat: 0x5a3a1a },
+    ],
+    maxNpcs: 2,
+
+    _part(geo, mat, x, y, z) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        return m;
+    },
+
+    _createNpcMesh(look) {
+        const group = new THREE.Group();
+        const skin = this._lambert(0xe0b08c), shirt = this._lambert(look.shirt), pants = this._lambert(0x3a3a4a), hair = this._lambert(look.hair);
+        const legs = [], arms = [];
+        for (const lx of [-0.15, 0.15]) {
+            const leg = new THREE.Mesh(this._box(0.25, 0.8, 0.25), pants);
+            leg.position.set(lx, 0.4, 0);
+            group.add(leg); legs.push(leg);
+        }
+        group.add(this._part(this._box(0.6, 0.75, 0.35), shirt, 0, 1.15, 0));
+        for (const ax of [-0.42, 0.42]) {
+            const arm = new THREE.Mesh(this._box(0.2, 0.7, 0.2), shirt);
+            arm.position.set(ax, 1.1, 0);
+            group.add(arm); arms.push(arm);
+        }
+        group.add(this._part(this._box(0.5, 0.5, 0.5), skin, 0, 1.8, 0));
+        group.add(this._part(this._box(0.54, 0.18, 0.54), hair, 0, 2.06, 0));
+        if (look.hat) group.add(this._part(this._box(0.7, 0.12, 0.7), this._lambert(look.hat), 0, 2.2, 0));
+        return { group, legs, arms };
+    },
+
+    spawnNpc(x, y, z) {
+        const look = this._npcLooks[Math.floor(Math.random() * this._npcLooks.length)];
+        const m = this._createNpcMesh(look);
+        m.group.position.set(x, y, z);
+        this.scene.add(m.group);
+        const n = { group: m.group, legs: m.legs, arms: m.arms, name: look.name, home: { x, z }, dir: new THREE.Vector2(0, 1), timer: 2 + Math.random() * 4, walking: false, walk: 0, vy: 0, cd: 0, isNpc: true };
+        this.npcs.push(n);
+        return n;
+    },
+
+    _updateNpcs(dt, ctx) {
+        const P = ctx.player.pos;
+        this._npcTimer = (this._npcTimer ?? 6) - dt;
+        if (this._npcTimer <= 0) {
+            this._npcTimer = 25 + Math.random() * 20;
+            if (this.npcs.length < this.maxNpcs) this._trySpawnNpc(P);
+        }
+        this._talkT = Math.max(0, (this._talkT || 0) - dt);
+        if (this._talkT === 0 && this._talkEl && !this._talkEl.hidden) this._talkEl.hidden = true;
+        for (let i = this.npcs.length - 1; i >= 0; i--) {
+            const n = this.npcs[i];
+            const p = n.group.position;
+            const dx = P.x - p.x, dz = P.z - p.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist > 60) { this.scene.remove(n.group); this.npcs.splice(i, 1); continue; }
+            n.cd = Math.max(0, n.cd - dt);
+            n.timer -= dt;
+            if (n.timer <= 0) {
+                n.walking = Math.random() < 0.6;
+                const a = Math.random() * Math.PI * 2;
+                n.dir.set(Math.cos(a), Math.sin(a));
+                n.timer = 2 + Math.random() * 4;
+            }
+            // Reste près de son point de départ (8 blocs)
+            const hx = n.home.x - p.x, hz = n.home.z - p.z;
+            if (Math.hypot(hx, hz) > 8) { n.dir.set(hx, hz).normalize(); n.walking = true; }
+            if (n.walking) {
+                const moved = this._move(n, n.dir.x * 1.1 * dt, n.dir.y * 1.1 * dt, dt);
+                if (!moved) { n.timer = 0; n.walking = false; }
+                n.walk += dt * 8;
+                const sw = Math.sin(n.walk) * 0.6;
+                n.legs[0].rotation.x = sw; n.legs[1].rotation.x = -sw;
+                n.arms[0].rotation.x = -sw; n.arms[1].rotation.x = sw;
+                n.group.rotation.y = Math.atan2(n.dir.x, n.dir.y);
+            } else {
+                n.legs[0].rotation.x = 0; n.legs[1].rotation.x = 0; n.arms[0].rotation.x = 0; n.arms[1].rotation.x = 0;
+            }
+            this._gravity(n, dt);
+            // Quand le joueur approche, le villageois le regarde et parle
+            if (dist < 4.5) {
+                n.group.rotation.y = Math.atan2(dx, dz);
+                if (n.cd <= 0 && (this._talkT || 0) <= 0) this._say(n);
+            }
+        }
+    },
+
+    _trySpawnNpc(P) {
+        for (let tries = 0; tries < 6; tries++) {
+            const ang = Math.random() * Math.PI * 2;
+            const r = 16 + Math.random() * 10;
+            const x = Math.floor(P.x + Math.cos(ang) * r) + 0.5;
+            const z = Math.floor(P.z + Math.sin(ang) * r) + 0.5;
+            const g = LM.world.groundAt(x, z);
+            if (g === null) continue;
+            if (LM.world.get(x, g - 1, z) !== LM.BLOCK_ID.grass) continue;
+            if (!this._free(x, g, z)) continue;
+            this.spawnNpc(x, g, z);
+            return true;
+        }
+        return false;
+    },
+
+    _say(n) {
+        n.cd = 14;
+        const line = LM.t('npc.line.' + Math.floor(Math.random() * 6));
+        if (!this._talkEl) this._talkEl = document.getElementById('npc-talk');
+        if (!this._talkEl) return;
+        this._talkEl.textContent = n.name + ' : ' + line;
+        this._talkEl.hidden = false;
+        this._talkT = 4.5;
     },
 
     // ================= COMBAT =================

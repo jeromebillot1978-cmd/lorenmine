@@ -366,4 +366,6 @@ body.touch #hotbar { gap: 4px; padding: 4px; }
 #play-bonus[hidden] { display: none !important; }
 #play-bonus.ready { border-color: #ffd34d; box-shadow: 0 0 12px rgba(255, 211, 77, 0.6); animation: bonusPulse 1.2s ease-in-out infinite; }
 @keyframes bonusPulse { 50% { box-shadow: 0 0 22px rgba(255, 211, 77, 0.95); } }
+#npc-talk { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); max-width: min(520px, 88vw); padding: 8px 14px; border-radius: 10px; background: rgba(20, 18, 30, 0.88); border: 1px solid var(--gold-soft); color: #fff; font-size: 14px; text-align: center; pointer-events: none; z-index: 5; }
+#npc-talk[hidden] { display: none !important; }
 
