@@ -353,4 +353,7 @@ LM_LANG.fr = {
     'shop.needStation': 'nécessite {name} à proximité',
     'msg.needStation': 'Restez à 4 blocs ou moins de {name} pour fabriquer cet objet.',
     'settings.music': 'Musique d’ambiance',
+    'bonus.countdown': 'Bonus de jeu dans {t}',
+    'bonus.ready': 'Bonus de jeu prêt : appuyez pour le récupérer',
+    'msg.playBonus': 'Bonus de jeu : +{n} pièces pour 7 minutes de jeu !',
 };

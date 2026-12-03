@@ -30,6 +30,8 @@ LM.CFG = {
     REGEN_DELAY: 6,          // s sans dégâts avant régénération
     REGEN_INTERVAL: 2.5,     // s par point de vie régénéré
     HOME_COOLDOWN: 45,       // s entre deux retours à la base
+    PLAY_BONUS_SEC: 420,     // bonus de temps de jeu : 7 minutes
+    PLAY_BONUS_COINS: 150,   // pièces données en le récupérant
     FALL_SAFE_SPEED: 14.5,   // ~4 blocs de chute sans dégâts
     DAILY_COINS: 25,
     MIDGAME_AD_DELAY: 180,   // secondes minimum entre deux pubs interstitielles

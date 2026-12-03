@@ -395,6 +395,7 @@ LM.game = {
         $('btn-day').addEventListener('click', () => this.setTime(0.5));
         $('btn-night').addEventListener('click', () => this.setTime(0.95));
         $('btn-cycle').addEventListener('click', () => { this.cycleAuto = !this.cycleAuto; this._refreshPauseMenu(); this._saveSoon(); });
+        $('play-bonus').addEventListener('click', () => this.claimPlayBonus());
         $('btn-weather').addEventListener('click', () => { const o = ['clear', 'rain', 'storm']; this.weather = o[(o.indexOf(this.weather) + 1) % 3]; LM.ui.toast(LM.t('weather.' + this.weather)); });
         $('btn-reset').addEventListener('click', () => {
             LM.ui.confirm(LM.t('pause.resetConfirm', { mode: LM.t('mode.' + this.mode) }), () => {
@@ -1468,8 +1469,47 @@ LM.game = {
     // =========================================================
     // HUD, MESSAGES, PARTICULES
     // =========================================================
+    // Bonus de temps de jeu : compte à rebours visible, puis bouton à récupérer
+    _playBonusLeft() { return Math.max(0, LM.CFG.PLAY_BONUS_SEC - (this.stats.playTime || 0)); },
+
+    _checkPlayBonus(dt) {
+        this._bonusT = (this._bonusT || 0) - dt;
+        if (this._bonusT > 0) return;
+        this._bonusT = 0.5;
+        this._renderPlayBonus();
+        if (this.stats.playBonus || this._bonusNotified) return;
+        if (this._playBonusLeft() > 0) return;
+        this._bonusNotified = true;
+        LM.ui.toast(LM.t('bonus.ready'), 'gold');
+        LM.audio.play('quest');
+    },
+
+    claimPlayBonus() {
+        if (this.stats.playBonus || this._playBonusLeft() > 0) return;
+        this.stats.playBonus = true;
+        this.coins += LM.CFG.PLAY_BONUS_COINS;
+        LM.audio.play('coin');
+        LM.ui.toast(LM.t('msg.playBonus', { n: LM.CFG.PLAY_BONUS_COINS }), 'gold');
+        this._renderPlayBonus();
+        this.saveGame();
+    },
+
+    _renderPlayBonus() {
+        const el = document.getElementById('play-bonus');
+        if (!el) return;
+        if (this.stats.playBonus) { el.hidden = true; return; }
+        el.hidden = false;
+        const left = this._playBonusLeft();
+        const ready = left <= 0;
+        el.classList.toggle('ready', ready);
+        const t = Math.ceil(left);
+        const txt = ready ? LM.t('bonus.ready') : LM.t('bonus.countdown', { t: Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0') });
+        document.getElementById('play-bonus-text').textContent = txt;
+    },
+
     _refreshHud() {
         LM.ui.renderEat();
+        this._renderPlayBonus();
         this._updateBossBar();
         LM.ui.updateHealth(this.health, this.maxHealth());
         LM.ui.updatePack(this.packUsed(), this.packCapacity(), this.mode === 'creative');
@@ -1577,6 +1617,7 @@ LM.game = {
             });
             this._updateTime(dt);
             this.stats.playTime += dt;
+            this._checkPlayBonus(dt);
             // Indication près du comptoir
             const near = this.nearBase();
             document.body.classList.toggle('near-base', near);

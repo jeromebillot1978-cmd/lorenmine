@@ -353,4 +353,7 @@ LM_LANG.en = {
     'shop.needStation': 'needs a {name} nearby',
     'msg.needStation': 'Stand within 4 blocks of a {name} to craft this.',
     'settings.music': 'Background music',
+    'bonus.countdown': 'Play bonus in {t}',
+    'bonus.ready': 'Play bonus ready: tap to claim it',
+    'msg.playBonus': 'Play bonus: +{n} coins for 7 minutes of play!',
 };
