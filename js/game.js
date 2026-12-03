@@ -133,6 +133,8 @@ LM.game = {
         LM.platform.gameplayStop();
         LM.world.clear();
         LM.entities.clear();
+        this.bossQueue = [];
+        this.bossCooldown = 0;
         this.mode = mode;
         this.settings.mode = mode;
         LM.save.saveSettings(this.settings);
@@ -681,34 +683,53 @@ LM.game = {
         if (mob.boss) {
             LM.ui.toast(LM.t('boss.defeated', { n: coins }), 'gold');
             this._updateBossBar();
+            this.bossCooldown = 8;   // pause avant le boss suivant de la file
         }
     },
 
-    // Boss : apparaît à distance, la nuit, selon LM.BOSSES
+    // Boss : les boss dus cette nuit sont mis en file, puis apparaissent un par un
     _maybeSpawnBoss() {
         if (this.mode !== 'survival' || this.dead) return;
+        this.bossQueue = this.bossQueue || [];
         for (const key of Object.keys(LM.BOSSES)) {
             const b = LM.BOSSES[key];
             const n = this.nightCount;
             if (n < b.fromNight || (n - b.fromNight) % b.everyNights !== 0) continue;
-            if (LM.entities.monsters.some(m => m.boss && !m.dead)) continue;
-            const P = LM.player.pos;
-            for (let tries = 0; tries < 8; tries++) {
-                const ang = Math.random() * Math.PI * 2;
-                const x = Math.floor(P.x + Math.cos(ang) * 24) + 0.5;
-                const z = Math.floor(P.z + Math.sin(ang) * 24) + 0.5;
-                const g = LM.world.groundAt(x, z);
-                if (g === null) continue;
-                LM.entities.spawnMonster(b.monster, x, g, z, { boss: true, key, hp: b.hp, scale: b.scale, damage: b.damage, speed: b.speed, tint: b.tint });
-                LM.ui.toast(LM.t('boss.warn', { name: LM.t('boss.' + key) }), 'warn');
-                this._updateBossBar();
-                return;
-            }
+            if (!this.bossQueue.includes(key)) this.bossQueue.push(key);
+        }
+        this._spawnNextBoss();
+    },
+
+    // Fait apparaître le premier boss de la file, seulement si aucun boss n'est en vie
+    _spawnNextBoss() {
+        this.bossQueue = this.bossQueue || [];
+        if (!this.bossQueue.length || this.dead) return;
+        if (LM.entities.monsters.some(m => m.boss && !m.dead)) return;
+        const key = this.bossQueue[0];
+        const b = LM.BOSSES[key];
+        const P = LM.player.pos;
+        for (let tries = 0; tries < 8; tries++) {
+            const ang = Math.random() * Math.PI * 2;
+            const x = Math.floor(P.x + Math.cos(ang) * 24) + 0.5;
+            const z = Math.floor(P.z + Math.sin(ang) * 24) + 0.5;
+            const g = LM.world.groundAt(x, z);
+            if (g === null) continue;
+            this.bossQueue.shift();
+            LM.entities.spawnMonster(b.monster, x, g, z, { boss: true, key, hp: b.hp, scale: b.scale, damage: b.damage, speed: b.speed, tint: b.tint });
+            LM.ui.toast(LM.t('boss.warn', { name: LM.t('boss.' + key) }), 'warn');
+            this._updateBossBar();
+            return;
         }
     },
 
     // Comportements propres aux boss (invocations, etc.)
     _bossTick(dt) {
+        if (this.bossCooldown > 0) {
+            this.bossCooldown -= dt;
+            if (this.bossCooldown <= 0) this._spawnNextBoss();
+        } else if (this.bossQueue && this.bossQueue.length && !LM.entities.monsters.some(m => m.boss && !m.dead)) {
+            this._spawnNextBoss();
+        }
         const boss = LM.entities.monsters.find(m => m.boss && !m.dead);
         if (!boss) return;
         const cfg = LM.BOSSES[boss.bossKey];
