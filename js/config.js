@@ -167,6 +167,11 @@ LM.CHEST_LOOT = [
 ];
 
 // ------------------------------------------------------------
+// COMPAGNON (Phase 3) : golem de poche qui suit le joueur et frappe les monstres proches
+// ------------------------------------------------------------
+LM.COMPANION = { price: 150, damage: 2, cooldown: 1.2, range: 3.2, scale: 0.6 };
+
+// ------------------------------------------------------------
 // BOSS (Phase 2) — apparaissent la nuit, tous les `everyNights` nuits à partir de `fromNight`
 // Stone Golem en premier ; Spider Queen et Magma King à venir.
 // ------------------------------------------------------------

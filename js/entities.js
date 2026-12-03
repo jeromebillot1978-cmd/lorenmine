@@ -126,6 +126,19 @@ LM.entities = {
         return m;
     },
 
+    spawnCompanion() {
+        if (this.companion) return this.companion;
+        const mesh = this._createMonsterMesh('golem');
+        mesh.group.scale.setScalar(LM.COMPANION.scale);
+        mesh.bodyMat.color.setHex(0x3fbf6a);            // golem vert : compagnon
+        mesh.hpSprite.visible = false;
+        this.scene.add(mesh.group);
+        const P = LM.player.pos;
+        mesh.group.position.set(P.x, P.y, P.z);
+        this.companion = mesh;
+        return mesh;
+    },
+
     _removeMonster(m) {
         this.scene.remove(m.group);
         m.bodyMat.dispose();

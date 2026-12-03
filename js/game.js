@@ -723,7 +723,7 @@ LM.game = {
             this.stats.bossKills[mob.bossKey] = (this.stats.bossKills[mob.bossKey] || 0) + 1;
         }
         const range = mob.boss ? LM.BOSSES[mob.bossKey].coins : t.coins;
-        const coins = range[0] + Math.floor(Math.random() * (range[1] - range[0] + 1));
+        const coins = Math.round((range[0] + Math.floor(Math.random() * (range[1] - range[0] + 1))) * this.eventMultiplier());
         this.addCoins(coins);
         this._floatText('+' + coins, 'coin');
         this._saveSoon();
@@ -780,6 +780,45 @@ LM.game = {
         if (this._lastMidgameAd && now - this._lastMidgameAd < LM.CFG.MIDGAME_AD_DELAY * 1000) return;
         this._lastMidgameAd = now;
         LM.platform.midgame();
+    },
+
+    // Événement du week-end : pièces ×1,5 sur les monstres et les ventes (samedi et dimanche)
+    eventMultiplier() {
+        const day = new Date().getDay();
+        return (day === 0 || day === 6) ? 1.5 : 1;
+    },
+
+    buyCompanion() {
+        if (this.mode !== 'survival' || this.stats.companion) return;
+        if (!this._pay(LM.COMPANION.price)) return;
+        this.stats.companion = true;
+        LM.entities.spawnCompanion();
+        LM.audio.play('buy');
+        LM.ui.toast(LM.t('msg.companionBought'), 'gold');
+        this._refreshHud();
+        this._saveSoon();
+    },
+
+    _companionTick(dt) {
+        const c = LM.entities.companion;
+        if (c) c.group.visible = !!this.stats.companion && this.mode === 'survival';
+        if (!this.stats.companion || this.mode !== 'survival') return;
+        if (!c) { LM.entities.spawnCompanion(); return; }
+        const P = LM.player.pos;
+        // Suit le joueur à environ 2 blocs derrière
+        const ang = LM.player.yaw + Math.PI;
+        const tx = P.x + Math.sin(ang) * 2, tz = P.z + Math.cos(ang) * 2;
+        const cp = c.group.position;
+        cp.x += (tx - cp.x) * Math.min(1, dt * 4);
+        cp.z += (tz - cp.z) * Math.min(1, dt * 4);
+        const g = LM.world.groundAt(cp.x, cp.z);
+        if (g !== null) cp.y = g;
+        c.cd = (c.cd || 0) - dt;
+        if (c.cd > 0) return;
+        const target = LM.entities.monsters.find(m => !m.dead && m.group.position.distanceTo(cp) < LM.COMPANION.range);
+        if (!target) return;
+        c.cd = LM.COMPANION.cooldown;
+        if (LM.entities.hitMonster(target, LM.COMPANION.damage, cp)) this._onKill(target);
     },
 
     _bossTick(dt) {
@@ -1294,6 +1333,7 @@ LM.game = {
                 if (this.regenTimer >= LM.CFG.REGEN_INTERVAL) { this.regenTimer = 0; this.health = Math.min(this.maxHealth(), this.health + 1); this._refreshHud(); }
             } else this.regenTimer = 0;
             const ent = LM.entities;
+            this._companionTick(dt);
             ent.update(dt, {
                 player: P,
                 isNight: this.isNight(),

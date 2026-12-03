@@ -372,6 +372,8 @@ LM.ui = {
                 row(p.key, LM.t('item.' + p.key), LM.t('shop.pickDesc', { n: p.tier, ore: LM.t('item.' + this._oreForTier(p.tier)) }),
                     owned ? LM.t('shop.owned') : p.price, !owned && prevOk && g.coins >= p.price, () => g.buyPickaxe(i), owned);
             });
+            const hasComp = !!g.stats.companion;
+            row('companion', LM.t('shop.companion'), LM.t('shop.companionDesc'), hasComp ? LM.t('shop.owned') : LM.COMPANION.price, !hasComp && g.coins >= LM.COMPANION.price, () => g.buyCompanion(), hasComp);
             const bpNext = LM.BACKPACK[g.backpack + 1];
             if (bpNext) row('backpack', LM.t('shop.backpack', { n: g.backpack + 2 }), LM.t('shop.backpackDesc', { n: bpNext.capacity }), bpNext.price, g.coins >= bpNext.price, () => g.buyBackpack());
             else row('backpack', LM.t('shop.backpack', { n: g.backpack + 1 }), LM.t('shop.maxed'), LM.t('shop.owned'), false, () => {}, true);
