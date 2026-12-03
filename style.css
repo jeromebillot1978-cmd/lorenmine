@@ -514,3 +514,47 @@ body.creative .survival-only { display: none !important; }
 @keyframes drBurst { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
 @keyframes drShine { to { background-position: -200% 0; } }
 @keyframes drConf { from { transform: translate(-50%, -50%) rotate(0); opacity: 1; } to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--rot)); opacity: 0; } }
+
+/* ------------------------------------------------------------ 2.3 : tension, récompenses, mort */
+#reward-card { position: absolute; right: calc(var(--gap) + var(--safe-r)); top: calc(var(--gap) + var(--safe-t) + 56px); width: 290px; max-width: 46vw; padding: 10px 12px 8px; border-radius: 14px; background: rgba(18, 14, 30, .92); border: 2px solid var(--gold); box-shadow: 0 0 22px rgba(242,193,46,.45); pointer-events: auto; z-index: 12; animation: rwIn .45s cubic-bezier(.2,1.5,.4,1) both; }
+#reward-card[hidden] { display: none; }
+#reward-card .rw-kicker { font-size: 12px; font-weight: 900; color: var(--gold); text-transform: uppercase; letter-spacing: .05em; }
+#reward-card .rw-loot { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 6px 0 8px; }
+#reward-card .rw-item { display: inline-flex; align-items: center; gap: 5px; font-size: 18px; }
+#reward-card .rw-item img { width: 26px; height: 26px; }
+#reward-card .rw-item i { font-style: normal; font-size: 12px; color: var(--ok); font-weight: 800; }
+#reward-card .rw-actions { display: flex; gap: 6px; }
+#reward-card .rw-actions .btn { flex: 1; min-height: 38px; font-size: 13px; padding: 6px 8px; }
+#reward-card .rw-timer { height: 3px; border-radius: 2px; background: rgba(255,255,255,.1); margin-top: 7px; overflow: hidden; }
+#reward-card .rw-timer div { height: 100%; width: 100%; background: var(--gold); }
+@keyframes rwIn { from { opacity: 0; transform: translateX(30px) scale(.9); } }
+@media (max-width: 760px) { #reward-card { top: auto; bottom: calc(150px + var(--safe-b)); right: 50%; transform: translateX(50%); width: 300px; max-width: 80vw; } }
+
+#event-banner { position: absolute; left: 50%; top: calc(var(--gap) + var(--safe-t) + 4px); transform: translateX(-50%); min-width: 260px; max-width: 70vw; padding: 7px 16px 8px; border-radius: 12px; text-align: center; background: rgba(60, 8, 8, .85); border: 2px solid #ff5a5a; box-shadow: 0 0 24px rgba(255,60,60,.5); pointer-events: none; z-index: 11; animation: evIn .5s ease both; }
+#event-banner[hidden] { display: none; }
+#event-banner[data-ev="storm"] { background: rgba(14, 22, 52, .88); border-color: #8fb4ff; box-shadow: 0 0 24px rgba(120,160,255,.5); }
+#event-banner .ev-title { font-weight: 900; font-size: 17px; text-transform: uppercase; letter-spacing: .06em; }
+#event-banner .ev-text { font-size: 12px; color: #ffd9d9; }
+#event-banner .ev-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.15); margin-top: 5px; overflow: hidden; }
+#event-banner .ev-bar div { height: 100%; background: #ff8a5a; transition: width .5s linear; }
+@keyframes evIn { from { opacity: 0; transform: translate(-50%, -14px); } }
+@media (max-width: 760px) { #event-banner { top: calc(var(--safe-t) + 112px); } }
+
+/* Gaz toxique, poison, mort */
+body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 9; opacity: 0; transition: opacity .6s; }
+body.toxic::after { opacity: 1; background: radial-gradient(ellipse at center, rgba(120,255,60,0) 45%, rgba(90,200,30,.45)); }
+body.poisoned:not(.toxic)::after { opacity: 1; background: radial-gradient(ellipse at center, rgba(160,60,255,0) 55%, rgba(130,40,200,.35)); animation: poisonPulse 1.2s ease-in-out infinite; }
+body.dying::after { opacity: 1; transition: opacity 1.2s; background: radial-gradient(ellipse at center, rgba(120,0,0,.25), rgba(80,0,0,.85)); }
+@keyframes poisonPulse { 50% { opacity: .55; } }
+#death-cause { color: #ffb3b3; font-weight: 800; margin-bottom: 8px; }
+#death-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; margin: 4px 0 12px; }
+#death-stats[hidden] { display: none; }
+#death-stats div { background: var(--card); border-radius: 10px; padding: 6px 8px; display: grid; gap: 2px; animation: bldIn .35s ease both; }
+#death-stats span { font-size: 11px; color: var(--muted); }
+#death-stats b { font-size: 16px; }
+.death-q { margin: 6px 0 8px; color: var(--gold); }
+#btn-revive { width: 100%; margin-bottom: 4px; }
+#btn-revive.free { background: linear-gradient(90deg, #2fae58, #57d36b); color: #04210c; font-weight: 900; }
+#btn-revive:not(.reward) .btn-ico { display: none; }
+#revive-note { font-size: 12px; margin-bottom: 10px; }
+#btn-respawn { width: 100%; }

@@ -5,7 +5,7 @@
 'use strict';
 window.LM = window.LM || {};
 
-LM.VERSION = '2.2.0';
+LM.VERSION = '2.3.0';
 
 LM.CFG = {
     CHUNK: 16,
@@ -84,6 +84,9 @@ LM.BLOCKS = [
     { key: 'basalt',        hard: 2.2, tier: 1, render: 'opaque', tex: { top: 'basalt_top', side: 'basalt', bottom: 'basalt' } },
     { key: 'crystal_block', hard: 3.4, tier: 3, drop: 'crystal', ore: true, render: 'opaque', tex: { all: 'crystal_block' } },
     { key: 'mossy_bricks',  hard: 2.0, tier: 1, render: 'opaque', tex: { all: 'mossy_bricks' } },
+    // 2.3 — dangers des galeries
+    { key: 'fragile_stone', hard: 0.5, tier: 0, drop: 'rock', render: 'opaque', tex: { all: 'fragile_stone' } },   // s'effondre sous les pieds
+    { key: 'toxic_rock',    hard: 1.8, tier: 1, drop: 'rock', render: 'opaque', tex: { all: 'toxic_rock' } },      // signale une poche de gaz
 ];
 LM.BLOCK_ID = {};
 LM.BLOCKS.forEach((b, i) => { if (b) { b.id = i; LM.BLOCK_ID[b.key] = i; } });
@@ -151,10 +154,58 @@ LM.FIST = { damage: 1, range: 2.6, cooldown: 0.4, type: 'melee' };
 LM.MONSTERS = {
     zombie:   { color: 0x4A7A4A, size: 0.9, hp: 10, damage: 3, speed: 1.7, coins: [2, 6],  weight: 35, sound: 180, wave: 'sawtooth' },
     skeleton: { color: 0xD8D8C8, size: 0.9, hp: 8,  damage: 2, speed: 2.0, coins: [2, 6],  weight: 25, sound: 320, wave: 'triangle' },
-    spider:   { color: 0x2a2a2a, size: 0.7, hp: 6,  damage: 2, speed: 2.6, coins: [2, 5],  weight: 20, sound: 450, wave: 'square' },
-    wolf:     { color: 0x606060, size: 0.7, hp: 7,  damage: 3, speed: 2.4, coins: [2, 6],  weight: 15, sound: 260, wave: 'sawtooth' },
+    spider:   { color: 0x2a2a2a, size: 0.7, hp: 6,  damage: 2, speed: 2.6, coins: [2, 5],  weight: 20, sound: 450, wave: 'square', shape: 'spider' },
+    wolf:     { color: 0x606060, size: 0.7, hp: 7,  damage: 3, speed: 2.4, coins: [2, 6],  weight: 15, sound: 260, wave: 'sawtooth', shape: 'quad' },
     bear:     { color: 0x5a3a22, size: 1.2, hp: 22, damage: 6, speed: 2.0, coins: [10, 16], weight: 12, sound: 200, wave: 'sawtooth' },
     golem:    { color: 0x707070, size: 1.3, hp: 25, damage: 6, speed: 1.0, coins: [8, 16], weight: 5,  sound: 120, wave: 'square', fromNight: 2 },
+    // 2.3 — dangers de jour et des profondeurs (apparition : LM.SPAWN). weight 0 = jamais dans la liste de nuit d'origine
+    scorpion:      { color: 0xb5762a, size: 0.75, hp: 9,  damage: 2, poison: 3, speed: 2.3, coins: [3, 7],   weight: 0, shape: 'scorpion' },
+    bat:           { color: 0x3b2f3f, size: 0.55, hp: 3,  damage: 1, speed: 3.6, coins: [1, 3],   weight: 0, shape: 'bat', fly: true },
+    golem_corrupt: { color: 0x3a2048, size: 1.45, hp: 34, damage: 7, speed: 1.25, coins: [14, 24], weight: 0, glow: 0xb45cff },
+    spider_giant:  { color: 0x1d1418, size: 1.35, hp: 18, damage: 4, poison: 2, speed: 2.9, coins: [8, 14], weight: 0, shape: 'spider', glow: 0xff3030 },
+    crawler:       { color: 0x8fa3b8, size: 0.95, hp: 14, damage: 4, speed: 2.2, coins: [6, 12],  weight: 0, glow: 0x7fe8ff },
+};
+
+// ------------------------------------------------------------
+// 2.3 — RÈGLES D'APPARITION : où (surface / galerie), quand (nuit / toujours), biome, profondeur, progression
+// tier : niveau de progression minimal (0 à 3, voir LM.danger.tier) ; maxY : seulement sous cette hauteur
+// biomes/zones : la créature apparaît si le biome OU la zone (volcan, cristal) correspond
+// ------------------------------------------------------------
+LM.SPAWN = [
+    // Surface, la nuit (créatures d'origine)
+    { type: 'zombie',   where: 'surface', time: 'night', w: 35 },
+    { type: 'skeleton', where: 'surface', time: 'night', w: 25 },
+    { type: 'spider',   where: 'surface', time: 'night', w: 20 },
+    { type: 'wolf',     where: 'surface', time: 'night', w: 15 },
+    { type: 'bear',     where: 'surface', time: 'night', w: 12 },
+    { type: 'golem',    where: 'surface', time: 'night', w: 5, fromNight: 2 },
+    { type: 'bat',      where: 'surface', time: 'night', w: 10, tier: 1 },
+    // Surface, de jour comme de nuit
+    { type: 'wolf',          where: 'surface', time: 'any', biomes: ['forest', 'plains', 'hills'], w: 30, tier: 1 },
+    { type: 'scorpion',      where: 'surface', time: 'any', biomes: ['desert'], zones: ['volcano'], w: 40, tier: 1 },
+    { type: 'spider_giant',  where: 'surface', time: 'any', biomes: ['forest'], w: 12, tier: 2 },
+    { type: 'golem_corrupt', where: 'surface', time: 'any', biomes: ['mountains'], zones: ['volcano', 'crystal'], w: 14, tier: 2 },
+    { type: 'crawler',       where: 'surface', time: 'any', w: 6, tier: 2 },            // remonte des profondeurs
+    // Galeries (sous la surface)
+    { type: 'bat',           where: 'cave', w: 40 },
+    { type: 'zombie',        where: 'cave', w: 10, tier: 1 },
+    { type: 'spider',        where: 'cave', w: 18, tier: 1 },
+    { type: 'crawler',       where: 'cave', w: 25, tier: 1, maxY: 0 },
+    { type: 'spider_giant',  where: 'cave', w: 12, tier: 2, maxY: -20 },
+    { type: 'golem_corrupt', where: 'cave', w: 10, tier: 2, maxY: -40 },
+];
+
+// 2.3 — Dangers, événements, mort, récompense de survie
+LM.DANGER = {
+    DAY_SPAWN_EVERY: 13,        // s entre deux tentatives d'apparition de jour (divisé selon la progression)
+    CAVE_SPAWN_EVERY: 9,        // s en galerie
+    EVENT_FIRST: 240,           // s de jeu avant le premier événement
+    EVENT_EVERY: [200, 360],    // s entre deux événements
+    DEATH_COIN_LOSS: 0.15,      // part des pièces perdue en réapparaissant au camp
+    DEATH_COIN_CAP: 400,        // perte maximum
+    FREE_REVIVE_MS: 10 * 60 * 1000,   // une résurrection gratuite toutes les 10 minutes
+    REVIVE_HEALTH: 0.6,         // part de la vie rendue en se relevant
+    SURVIVAL_EVERY: 120,        // s de survie entre deux récompenses
 };
 LM.ANIMALS = {
     // Animaux de la ferme : on peut les attraper ; ils donnent des pièces (viande, laine, lait…)

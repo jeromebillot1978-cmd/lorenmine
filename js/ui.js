@@ -50,7 +50,6 @@ LM.ui = {
         if (this.openPanel) this.$(this.openPanel).classList.remove('open');
         this.openPanel = id;
         this.$(id).classList.add('open');
-        if (id === 'screen-death') LM.platform.showBanner('death');
         this.$('modal-backdrop').classList.add('open');
         LM.input.releaseAll();
         LM.input.exitLock();
@@ -701,6 +700,51 @@ LM.ui = {
         this._drT = setTimeout(() => { el.hidden = true; }, master ? 6500 : 4200);
     },
 
+    // =========================================================
+    // 2.3 — CARTE DE RÉCOMPENSE et BANDEAU D'ÉVÉNEMENT (ne bloquent pas le jeu)
+    // =========================================================
+    renderReward(r, busy) {
+        const el = this.$('reward-card');
+        if (!el) return;
+        if (!r) { el.hidden = true; return; }
+        el.hidden = false;
+        el.dataset.kind = r.kind;
+        el.querySelector('.rw-kicker').textContent = r.title;
+        const loot = el.querySelector('.rw-loot');
+        loot.innerHTML = '';
+        const add = (icon, n) => {
+            const s = document.createElement('span'); s.className = 'rw-item';
+            const im = document.createElement('img'); im.src = LM.tex.icon(icon); im.alt = '';
+            const b = document.createElement('b'); b.textContent = n;
+            const x2 = document.createElement('i'); x2.textContent = '→ ' + n * 2;
+            s.append(im, b, x2); loot.appendChild(s);
+        };
+        if (r.coins) add('coin', r.coins);
+        for (const k in (r.items || {})) add(k, r.items[k]);
+        const keys = !LM.game.touchMode;
+        el.querySelector('.rw-claim-txt').textContent = LM.t('reward.claim') + (keys ? ' [' + this.keyLabel('KeyV') + ']' : '');
+        const ad = this.$('reward-ad');
+        ad.disabled = !!busy || !LM.platform.active;
+        el.querySelector('.rw-ad-txt').textContent = !LM.platform.active ? LM.t('death.adUnavailable') : LM.t('reward.ad') + (keys ? ' [' + this.keyLabel('KeyX') + ']' : '');
+        this.$('reward-claim').disabled = !!busy;
+        // barre de temps avant réclamation automatique
+        const bar = el.querySelector('.rw-timer div');
+        bar.style.transition = 'none'; bar.style.width = '100%'; void bar.offsetWidth;
+        if (!busy) { bar.style.transition = 'width ' + LM.rewards._t + 's linear'; bar.style.width = '0%'; }
+    },
+    renderEvent(ev, alive) {
+        const el = this.$('event-banner');
+        if (!el) return;
+        if (!ev) { el.hidden = true; return; }
+        el.hidden = false;
+        el.dataset.ev = ev.key;
+        el.querySelector('.ev-title').textContent = LM.t('event.' + ev.key);
+        let txt = LM.t('event.' + ev.key + '.text');
+        if ((ev.key === 'attack' || ev.key === 'invasion') && alive !== undefined) txt += ' · ' + LM.t('event.alive', { n: alive });
+        el.querySelector('.ev-text').textContent = txt;
+        el.querySelector('.ev-bar div').style.width = Math.max(0, ev.t / ev.dur * 100) + '%';
+    },
+
     renderStats() {
         const s = LM.game.stats;
         const list = this.$('stats-list');
@@ -713,6 +757,8 @@ LM.ui = {
         const g = LM.game;
         if (g.mode === 'survival' && g.mineraiDex) {
             rows.push(['stats.dex', LM.camp.discovered(g) + '/' + LM.ORE_KEYS.length], ['stats.camp', g.camp.built]);
+            const mm = (s) => Math.floor(s / 60) + ' min';
+            rows.push(['stats.life', mm(g.stats.life ? g.stats.life.t : 0)], ['stats.bestLife', mm(g.stats.bestLife || 0)]);
             if (g.collectionProgress.title) rows.push(['stats.title', LM.t('dex.masterTitle')]);
         }
         for (const [k, v] of rows) {

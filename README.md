@@ -14,9 +14,8 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
 | Pause et son | `PAUSE_STATE_CHANGED` et `AUDIO_STATE_CHANGED` respectés ; après une pub, le jeu reprend toujours et récupère le clavier |
 | Langue | `bridge.platform.language` (anglais par défaut, français) |
 | Sauvegarde | `bridge.storage` uniquement (cache préchargé, écritures groupées) |
-| Pubs récompensées | `revive` (récupérer les minerais), `sell_double`, `mining_boost`, `daily_double`, `bonus_chest` — icône vidéo, toujours au choix |
-| Interstitiels | `pause_point` : retour à la base, réapparition, et pub du matin reportée à la prochaine pause naturelle (jamais en pleine action) |
-| Bannière | écran de mort uniquement |
+| Pubs récompensées | `revive` (se relever sur place), `survival_bonus`, `quest_reward`, `special_chest`, `bonus_chest`, `sell_double`, `mining_boost`, `daily_double` — icône vidéo, toujours au choix |
+| Pubs imposées | aucune depuis la 2.3 (plus d'interstitiel ni de bannière) |
 | Classements | Bridge SaaS : `lorenmine_depth` (principal), `lorenmine_lorenite` |
 | Achats | onglet Premium visible seulement si la plateforme propose les achats |
 | Sons | Kenney (CC0), musiques de Tanner Helland (CC BY 4.0, crédits dans les paramètres) |
@@ -27,6 +26,14 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
 - **Mineraidex** : 8 minerais (Commun, Rare, Épique, Légendaire), silhouettes « ???? », récompenses à 25 / 50 / 75 / 100 % et titre « Maître Prospecteur ».
 - **Monde vivant** : herbes, fleurs, champignons, buissons, jeunes arbres, rochers, souches, eau animée ; biomes Volcan et Cristal (au-delà de 130 blocs) ; lieux rares (tour, ruine, grotte spéciale, portail ancien, statue, arbre géant, cristal géant, camp détruit, coffre abandonné) ; poussière, feuilles, papillons, lucioles, fumée, braises.
 - **Sauvegardes** : les anciennes sauvegardes se chargent sans perte ; le Mineraidex reprend les minerais déjà trouvés ; aucune structure n'est ajoutée sur une zone déjà modifiée par le joueur.
+
+## Nouveautés 2.3
+
+- **Dangers de jour** (à partir de la quête 4) : loups sauvages, scorpions (poison), chauves-souris, golems corrompus, araignées géantes, rampants des profondeurs — selon le biome, la profondeur et la progression (`LM.SPAWN`).
+- **Galeries risquées** : chutes de pierres, sol fragile, puits cachés, poches de gaz toxique (roche verte), lave brûlante.
+- **Événements aléatoires**, même en plein jour : éboulement, tempête (foudre), attaque de monstres, tremblement de terre, invasion (coffre spécial à la clé).
+- **Mort** : animation, cause, statistiques et durée de survie ; « Continuer l'aventure ? » — se relever sur place (gratuit toutes les 10 min, sinon pub récompensée) ou réapparaître au camp en perdant 15 % des pièces (max 400). Le sac et la progression sont conservés.
+- **Récompense de survie** toutes les 2 minutes de vie (pièces, minerais, cristaux) : Réclamer (V) ou pub ×2 (X). Même carte pour les quêtes, les coffres spéciaux et les événements.
 
 ## Structure
 
@@ -43,6 +50,7 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
 | `js/game.js` | Boucle de jeu, minage, combos, combat, boss, quêtes, flèche de guidage, jour/nuit |
 | `js/progress.js` | Défis du jour, succès, événements hebdomadaires |
 | `js/camp.js` | 2.2 — Camp de base (5 bâtiments × 10 niveaux, bâtiments 3D) et Mineraidex (collection, récompenses) |
+| `js/danger.js` | 2.3 — Niveau de danger, dangers des galeries, événements, récompenses de survie, cartes de récompense |
 | `js/decor.js` | 2.2 — Monde vivant : décor instancié, eau animée, repères visibles de loin, particules d'ambiance |
 | `js/ui.js`, `js/world.js`, `js/entities.js`, `js/player.js`, `js/input.js`, `js/save.js`, `js/audio.js`, `js/textures.js`, `js/i18n.js` | Interface, monde, créatures, joueur, commandes, sauvegarde, son, textures, langues |
 

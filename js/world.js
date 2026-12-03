@@ -266,6 +266,7 @@
                 data[i] = id;
                 if (id && y > yHi) yHi = y;
             };
+            const tox = this.toxicCenters(bx, bz);      // poches de gaz qui touchent cette zone
             for (let lz = 0; lz < CS; lz++) {
                 for (let lx = 0; lx < CS; lx++) {
                     const x = bx + lx, z = bz + lz;
@@ -289,8 +290,17 @@
                             else id = ID.grass;
                         } else if (y >= h - 2) id = ID.dirt;
                         else if (y <= -56 && hash3(x >> 2, y >> 2, z >> 2, C.SEED + 900) < 0.22) id = ID.lava;   // Lava Depths
+                        // 2.3 : sol fragile juste au-dessus des poches de lave (12 %)
+                        else if (y <= -55 && data[idx(lx, y - 1, lz)] === ID.lava && hash3(x, y, z, C.SEED + 9300) < 0.12) id = ID.fragile_stone;
                         else if (y <= -80) id = this._oreAt(x, y, z) || ID.obsidian;                              // Abysse (couche 5)
                         else id = this._oreAt(x, y, z) || ID.stone;
+                        // 2.3 : roche toxique autour des poches de gaz (entre Y -70 et Y -10)
+                        if (id === ID.stone && tox.length && y < -10 && y > -70 && hash3(x, y, z, C.SEED + 9310) < 0.45) {
+                            for (let t = 0; t < tox.length; t += 3) {
+                                const ex = x - tox[t], ey = y - tox[t + 1], ez = z - tox[t + 2];
+                                if (ex * ex + ey * ey + ez * ez < 13) { id = ID.toxic_rock; break; }
+                            }
+                        }
                         set(lx, y, lz, id);
                     }
                 }
@@ -333,6 +343,18 @@
                     for (let i = 1; i <= n; i++) set(tx - bx, h + i, tz - bz, ID.cactus);
                 }
             }
+            // 2.3 : puits cachés — une dalle fragile recouvre un trou de 5 à 9 blocs creusé dans la roche
+            const nPits = Math.floor(hash2(cx, cz, C.SEED + 9320) * 3.2);
+            for (let k = 0; k < nPits; k++) {
+                const lx = Math.floor(hash2(cx * 7 + k, cz, C.SEED + 9321) * (CS - 2)) + 1;
+                const lz = Math.floor(hash2(cx, cz * 7 + k, C.SEED + 9322) * (CS - 2)) + 1;
+                const h = this._height(bx + lx, bz + lz);
+                const top = Math.min(h - 10, -6) - Math.floor(hash2(cx + k, cz - k, C.SEED + 9323) * 44);
+                const depth = 5 + Math.floor(hash2(cx - k, cz + k, C.SEED + 9324) * 5);
+                if (top - depth < -90 || data[idx(lx, top, lz)] !== ID.stone) continue;
+                for (let y = top - depth; y < top; y++) set(lx, y, lz, 0);
+                set(lx, top, lz, ID.fragile_stone);
+            }
             // Biome Cristal : aiguilles de cristal (minerai « crystal », pioche en fer minimum)
             for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
                 const x = bx + lx, z = bz + lz;
@@ -366,6 +388,32 @@
                     hash3(x, y, z, C.SEED + 400 + k * 17) < 0.55) return ID[g.block];
             }
             return 0;
+        },
+
+        // 2.3 — Poches de gaz toxique : une par cellule de 12³ (8 %), entre Y -70 et Y -10. Rayon donné en blocs.
+        toxicAt(x, y, z, radius) {
+            if (y >= -4 || y <= -76) return false;
+            const S = 12, cx = Math.floor(x / S), cy = Math.floor(y / S), cz = Math.floor(z / S);
+            for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+                const c = this._toxicCell(cx + dx, cy + dy, cz + dz);
+                if (!c) continue;
+                const d2 = (x - c[0]) * (x - c[0]) + (y - c[1]) * (y - c[1]) + (z - c[2]) * (z - c[2]);
+                if (d2 < radius * radius) return c;
+            }
+            return null;
+        },
+        _toxicCell(i, j, k) {
+            if (hash3(i, j, k, C.SEED + 9330) >= 0.08) return null;
+            const py = j * 12 + 6;
+            if (py >= -10 || py <= -70) return null;
+            return [i * 12 + 6, py, k * 12 + 6];
+        },
+        toxicCenters(bx, bz) {
+            const out = [];
+            for (let i = Math.floor((bx - 4) / 12); i <= Math.floor((bx + CS + 4) / 12); i++)
+                for (let k = Math.floor((bz - 4) / 12); k <= Math.floor((bz + CS + 4) / 12); k++)
+                    for (let j = -6; j <= -1; j++) { const c = this._toxicCell(i, j, k); if (c) out.push(c[0], c[1], c[2]); }
+            return out;
         },
 
         // ---------------- Lieux rares (déterministes : même graine = mêmes lieux) ----------------

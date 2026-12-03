@@ -57,6 +57,8 @@ LM.entities = {
     // ================= MONSTRES =================
     _createMonsterMesh(type) {
         const t = LM.MONSTERS[type];
+        if (t.shape === 'quad' || t.shape === 'scorpion' || t.shape === 'spider') return this._createBeastMesh(t);
+        if (t.shape === 'bat') return this._createBatMesh(t);
         const s = t.size;
         const group = new THREE.Group();
         const bodyMat = new THREE.MeshLambertMaterial({ color: t.color, emissive: 0x110000 });
@@ -66,7 +68,7 @@ LM.entities = {
         const head = new THREE.Mesh(this._box(s * 0.7, s * 0.7, s * 0.7), this._lambert(t.color));
         head.position.y = s * 1.75;
         group.add(head);
-        const eyeMat = this._mat.eye || (this._mat.eye = new THREE.MeshBasicMaterial({ color: 0xff2020 }));
+        const eyeMat = this._eyeMat(t);
         const eyeGeo = this._box(s * 0.15, s * 0.15, s * 0.05);
         for (const sx of [-1, 1]) {
             const eye = new THREE.Mesh(eyeGeo, eyeMat);
@@ -85,16 +87,96 @@ LM.entities = {
         const legR = new THREE.Mesh(legGeo, this._lambert(t.color));
         legR.position.set(s * 0.2, s * 0.22, 0);
         group.add(legL, legR);
+        if (t.glow) {     // golem corrompu, rampant : veines lumineuses
+            const vein = new THREE.Mesh(this._box(s * 0.95, s * 0.12, s * 0.75), this._basic(t.glow));
+            vein.position.y = s * 1.05; group.add(vein);
+        }
+        return Object.assign({ group, body, bodyMat, armL, armR, legL, legR }, this._hpBar(group, s * 2.4));
+    },
+    _basic(color) {
+        const k = 'b' + color;
+        return this._mat[k] || (this._mat[k] = new THREE.MeshBasicMaterial({ color }));
+    },
+    _eyeMat(t) { return this._basic(t.glow || 0xff2020); },
+    _hpBar(group, y) {
         const hpCanvas = document.createElement('canvas');
         hpCanvas.width = 64; hpCanvas.height = 8;
         const hpTex = new THREE.CanvasTexture(hpCanvas);
         const hpMat = new THREE.SpriteMaterial({ map: hpTex, depthTest: false });
         const hpSprite = new THREE.Sprite(hpMat);
-        hpSprite.position.y = s * 2.4;
+        hpSprite.position.y = y;
         hpSprite.scale.set(1, 0.125, 1);
         hpSprite.visible = false;
         group.add(hpSprite);
-        return { group, body, bodyMat, armL, armR, legL, legR, hpSprite, hpCanvas, hpTex, hpMat };
+        return { hpSprite, hpCanvas, hpTex, hpMat };
+    },
+    // 2.3 — Quadrupèdes : loup, scorpion (pinces + queue), araignée (8 pattes)
+    // armL/armR/legL/legR = pattes animées par la boucle commune
+    _createBeastMesh(t) {
+        const s = t.size, group = new THREE.Group();
+        const bodyMat = new THREE.MeshLambertMaterial({ color: t.color, emissive: 0x110000 });
+        const dark = this._lambert(t.shape === 'quad' ? 0x4a4a4a : t.color);
+        const spider = t.shape === 'spider', scorp = t.shape === 'scorpion';
+        const bw = spider ? s * 1.0 : s * 0.7, bl = spider ? s * 1.1 : s * 1.3, bh = spider ? s * 0.55 : s * 0.55;
+        const body = new THREE.Mesh(this._box(bw, bh, bl), bodyMat);
+        body.position.y = s * (spider ? 0.55 : 0.6);
+        group.add(body);
+        const head = new THREE.Mesh(this._box(s * 0.5, s * 0.45, s * 0.5), dark);
+        head.position.set(0, s * (spider ? 0.55 : 0.75), bl / 2 + s * 0.2);
+        group.add(head);
+        if (t.shape === 'quad') {       // museau et oreilles du loup
+            const snout = new THREE.Mesh(this._box(s * 0.25, s * 0.2, s * 0.3), dark); snout.position.set(0, s * 0.68, bl / 2 + s * 0.55); group.add(snout);
+            for (const sx of [-1, 1]) { const ear = new THREE.Mesh(this._box(s * 0.12, s * 0.2, s * 0.08), dark); ear.position.set(sx * s * 0.16, s * 1.05, bl / 2 + s * 0.15); group.add(ear); }
+            const tail = new THREE.Mesh(this._box(s * 0.14, s * 0.14, s * 0.5), dark); tail.position.set(0, s * 0.75, -bl / 2 - s * 0.2); tail.rotation.x = 0.5; group.add(tail);
+        }
+        if (scorp) {                     // pinces et queue recourbée avec dard
+            for (const sx of [-1, 1]) { const cl = new THREE.Mesh(this._box(s * 0.28, s * 0.18, s * 0.4), dark); cl.position.set(sx * s * 0.4, s * 0.45, bl / 2 + s * 0.45); group.add(cl); }
+            let y = s * 0.8, z = -bl / 2;
+            for (let i = 0; i < 4; i++) { const seg = new THREE.Mesh(this._box(s * 0.2, s * 0.2, s * 0.22), dark); y += s * 0.2; z -= i < 2 ? s * 0.12 : -s * 0.1; seg.position.set(0, y, z); group.add(seg); }
+            const sting = new THREE.Mesh(this._box(s * 0.12, s * 0.22, s * 0.12), this._basic(0xffd040)); sting.position.set(0, y + s * 0.12, z + s * 0.18); group.add(sting);
+        }
+        const eyeMat = this._eyeMat(t), eyeGeo = this._box(s * 0.1, s * 0.1, s * 0.04);
+        for (const sx of (spider ? [-1.5, -0.5, 0.5, 1.5] : [-1, 1])) {
+            const eye = new THREE.Mesh(eyeGeo, eyeMat);
+            eye.position.set(sx * s * 0.11, s * (spider ? 0.62 : 0.82), bl / 2 + s * 0.46);
+            group.add(eye);
+        }
+        const legs = [];
+        const legGeo = spider ? this._box(s * 0.09, s * 0.65, s * 0.09) : this._box(s * 0.16, s * 0.42, s * 0.16);
+        const rows = spider ? [-0.38, -0.13, 0.13, 0.38] : [-0.35, 0.35];
+        for (const rz of rows) for (const sx of [-1, 1]) {
+            const pivot = new THREE.Group();
+            pivot.position.set(sx * bw * 0.5, spider ? s * 0.6 : s * 0.42, rz * bl);
+            const leg = new THREE.Mesh(legGeo, dark);
+            if (spider) { leg.position.set(sx * s * 0.25, -s * 0.15, 0); leg.rotation.z = sx * 0.9; }
+            else leg.position.y = -s * 0.21;
+            pivot.add(leg);
+            group.add(pivot);
+            legs.push(pivot);
+        }
+        // Les 4 groupes de pattes animés par la boucle (les araignées en ont 8 : 2 par groupe)
+        const grp = (i) => { const g = { rotation: { _x: 0, get x() { return this._x; }, set x(v) { this._x = v; for (const l of g.list) l.rotation.x = v; } }, list: [] }; return g; };
+        const A = grp(), Bg = grp(), Cg = grp(), D = grp();
+        legs.forEach((l, i) => [A, Bg, Cg, D][i % 4].list.push(l));
+        return Object.assign({ group, body, bodyMat, armL: A, armR: Bg, legL: Cg, legR: D }, this._hpBar(group, s * 1.5));
+    },
+    // Chauve-souris : corps, oreilles et deux ailes qui battent (armL / armR)
+    _createBatMesh(t) {
+        const s = t.size, group = new THREE.Group();
+        const bodyMat = new THREE.MeshLambertMaterial({ color: t.color, emissive: 0x110000 });
+        const body = new THREE.Mesh(this._box(s * 0.45, s * 0.5, s * 0.4), bodyMat);
+        group.add(body);
+        for (const sx of [-1, 1]) { const ear = new THREE.Mesh(this._box(s * 0.1, s * 0.2, s * 0.06), this._lambert(t.color)); ear.position.set(sx * s * 0.13, s * 0.33, 0); group.add(ear); }
+        const eyeGeo = this._box(s * 0.09, s * 0.09, s * 0.04);
+        for (const sx of [-1, 1]) { const e = new THREE.Mesh(eyeGeo, this._eyeMat(t)); e.position.set(sx * s * 0.1, s * 0.08, s * 0.21); group.add(e); }
+        const wing = (sx) => {
+            const pivot = new THREE.Group(); pivot.position.set(sx * s * 0.22, s * 0.1, 0);
+            const w = new THREE.Mesh(this._box(s * 0.9, s * 0.05, s * 0.5), this._lambert(0x2a2030)); w.position.x = sx * s * 0.45;
+            pivot.add(w); group.add(pivot);
+            return { rotation: { set x(v) { pivot.rotation.z = sx * v * 1.4; }, get x() { return pivot.rotation.z * sx / 1.4; } } };
+        };
+        const dummy = { rotation: { x: 0 } };
+        return Object.assign({ group, body, bodyMat, armL: wing(-1), armR: wing(1), legL: dummy, legR: dummy }, this._hpBar(group, s * 0.8));
     },
 
     _updateHp(m) {
@@ -120,6 +202,7 @@ LM.entities = {
         const hp = boss ? opts.hp : t.hp;
         const m = Object.assign(mesh, {
             type, boss: !!boss, bossKey: boss ? opts.key : null,
+            persist: !!(opts && opts.persist), fly: !!t.fly, event: (opts && opts.event) || null,
             hp, maxHp: hp, damage: boss ? opts.damage : t.damage, speed: boss ? opts.speed : t.speed,
             vy: 0, attackCd: 1, walk: 0, hitFlash: 0, dead: false, deathTimer: 0,
             wander: new THREE.Vector2(), wanderTimer: 0, soundTimer: 3 + Math.random() * 6,
@@ -230,7 +313,7 @@ LM.entities = {
             const dx = P.x - p.x, dz = P.z - p.z, dy = P.y - p.y;
             const dist = Math.hypot(dx, dz);
             // Disparition : trop loin, ou de jour hors de vue
-            if (dist > 70 || m.remove || (!ctx.isNight && dist > 20 && Math.random() < dt * 0.2)) {
+            if (dist > 70 || m.remove || (!ctx.isNight && !m.persist && dist > 20 && Math.random() < dt * 0.2)) {
                 this._removeMonster(m); this.monsters.splice(i, 1); continue;
             }
             if (m.hitFlash > 0) {
@@ -238,7 +321,8 @@ LM.entities = {
                 m.bodyMat.emissive.setHex(m.hitFlash > 0 ? 0xff0000 : 0x110000);
             }
             m.attackCd -= dt;
-            const chasing = dist < 16 && Math.abs(dy) < 6 && ctx.damageEnabled;
+            if (m.fly) { this._flyTick(m, dt, ctx, dx, dy, dz, dist); continue; }
+            const chasing = (dist < 16 || (m.event && dist < 40)) && Math.abs(dy) < 6 && ctx.damageEnabled;
             let mx = 0, mz = 0;
             if (chasing) {
                 if (dist > 1.2) { mx = dx / dist; mz = dz / dist; }
@@ -302,7 +386,77 @@ LM.entities = {
         this._updateArrows(dt, ctx);
     },
 
+    // 2.3 — Vol des chauves-souris : tournent autour du joueur puis piquent ; contournent les blocs
+    _flyTick(m, dt, ctx, dx, dy, dz, dist) {
+        const p = m.group.position;
+        m.walk += dt * 18;
+        const flap = Math.sin(m.walk) * 0.7;
+        m.armL.rotation.x = flap; m.armR.rotation.x = flap;
+        let tx, ty, tz;
+        const near = dist < 18 && Math.abs(dy) < 8 && ctx.damageEnabled;
+        if (near) {
+            m.swoop = (m.swoop || 0) - dt;
+            if (m.swoop <= 0 && m.attackCd <= 0) { tx = ctx.player.pos.x; ty = ctx.player.pos.y + 1.2; tz = ctx.player.pos.z; }
+            else { const a = m.walk * 0.05 + (m.ph || (m.ph = Math.random() * 6)); tx = ctx.player.pos.x + Math.cos(a) * 3.5; ty = ctx.player.pos.y + 2.4; tz = ctx.player.pos.z + Math.sin(a) * 3.5; }
+            const d3 = Math.hypot(ctx.player.pos.x - p.x, ctx.player.pos.y + 1 - p.y, ctx.player.pos.z - p.z);
+            if (d3 < 1.1 && m.attackCd <= 0) { m.attackCd = 1.4; m.swoop = 1.6 + Math.random(); ctx.onPlayerHit(m.damage, m); }
+        } else { tx = p.x + Math.sin(m.walk * 0.03) * 2; ty = p.y + Math.sin(m.walk * 0.05) * 0.5; tz = p.z + Math.cos(m.walk * 0.03) * 2; }
+        let vx = tx - p.x, vy = ty - p.y, vz = tz - p.z;
+        const l = Math.hypot(vx, vy, vz) || 1, sp = m.speed * dt * (near ? 1 : 0.4);
+        vx = vx / l * sp; vy = vy / l * sp; vz = vz / l * sp;
+        const W = LM.world;
+        if (!W.isSolid(p.x + vx, p.y + vy, p.z + vz) && !W.isSolid(p.x + vx, p.y + vy + 0.4, p.z + vz)) { p.x += vx; p.y += vy; p.z += vz; }
+        else if (!W.isSolid(p.x, p.y + sp, p.z)) p.y += sp;               // remonte pour passer
+        else if (!W.isSolid(p.x, p.y - sp, p.z)) p.y -= sp;
+        m.group.rotation.y = Math.atan2(vx, vz);
+        if (p.y < LM.CFG.Y_MIN - 5) m.remove = true;
+    },
+
+    // 2.3 — Choix d'une créature selon l'endroit (surface / galerie), l'heure, le biome, la profondeur et la progression
+    pickFromRules(where, ctx, y) {
+        const P = ctx.player.pos, W = LM.world;
+        const bx = Math.floor(P.x), bz = Math.floor(P.z);
+        const biome = W.getBiome(bx, bz), zone = W.getZone(bx, bz);
+        const list = LM.SPAWN.filter(r => {
+            if (r.where !== where) return false;
+            if (where === 'surface' && r.time === 'night' && !ctx.isNight) return false;
+            if ((r.tier || 0) > ctx.tier) return false;
+            if (r.fromNight && ctx.nightCount < r.fromNight) return false;
+            if (r.maxY !== undefined && y > r.maxY) return false;
+            if (r.biomes || r.zones) return (r.biomes && r.biomes.includes(biome)) || (r.zones && r.zones.includes(zone));
+            return true;
+        });
+        let total = 0;
+        for (const r of list) total += r.w;
+        if (!total) return null;
+        let x = Math.random() * total;
+        for (const r of list) { x -= r.w; if (x <= 0) return r.type; }
+        return list[0].type;
+    },
+    // Place une créature près d'un point : au sol en surface, ou dans une galerie libre sous terre
+    spawnNear(type, ctx, opts) {
+        const P = ctx.player.pos, cave = opts && opts.cave;
+        const rMin = (opts && opts.rMin) || (cave ? 6 : 16), rMax = (opts && opts.rMax) || (cave ? 14 : 28);
+        for (let tries = 0; tries < 10; tries++) {
+            const ang = Math.random() * Math.PI * 2, r = rMin + Math.random() * (rMax - rMin);
+            const x = Math.floor(P.x + Math.cos(ang) * r) + 0.5, z = Math.floor(P.z + Math.sin(ang) * r) + 0.5;
+            if (ctx.safe(x, z)) continue;
+            if (!LM.world.isLoaded(x, z)) continue;
+            if (cave) {
+                for (let y = Math.floor(P.y) + 4; y >= Math.floor(P.y) - 5; y--) {
+                    if (this._free(x, y, z) && (LM.MONSTERS[type].fly || LM.world.isSolid(x, y - 1, z))) return this.spawnMonster(type, x, y, z, opts);
+                }
+                continue;
+            }
+            const g = LM.world.groundAt(x, z);
+            if (g === null || Math.abs(g - P.y) > 12 || !this._free(x, g, z)) continue;
+            return this.spawnMonster(type, x, LM.MONSTERS[type].fly ? g + 2 : g, z, opts);
+        }
+        return null;
+    },
+
     _spawnMonsters(dt, ctx) {
+        this._dangerSpawn(dt, ctx);
         this._spawnTimer -= dt;
         if (this._spawnTimer > 0) return;
         const mul = LM.game && LM.game.mode === 'survival' ? (LM.progress.currentEvent(LM.game).ev.spawnMul || 1) : 1;
@@ -320,9 +474,33 @@ LM.entities = {
             const g = LM.world.groundAt(x, z);
             if (g === null || Math.abs(g - P.y) > 12) continue;
             if (!this._free(x, g, z)) continue;
-            this.spawnMonster(this._pickMonsterType(ctx.nightCount), x, g, z);
+            const type = this.pickFromRules('surface', ctx, g) || this._pickMonsterType(ctx.nightCount);
+            this.spawnMonster(type, x, LM.MONSTERS[type].fly ? g + 2 : g, z);
             return;
         }
+    },
+    // 2.3 — Dangers de jour en surface et dans les galeries (selon la progression ; rien au tout début)
+    _dangerSpawn(dt, ctx) {
+        if (!ctx.monstersEnabled || !ctx.danger) return;
+        const D = LM.DANGER, P = ctx.player.pos;
+        this._daySpawnT = (this._daySpawnT === undefined ? 20 : this._daySpawnT) - dt;
+        this._caveSpawnT = (this._caveSpawnT === undefined ? 12 : this._caveSpawnT) - dt;
+        const persist = this.monsters.filter(m => !m.dead && m.persist && !m.event).length;
+        if (ctx.underground) {
+            if (this._caveSpawnT > 0) return;
+            const depthBoost = P.y < -40 ? 1.6 : P.y < 0 ? 1.25 : 1;
+            this._caveSpawnT = D.CAVE_SPAWN_EVERY / depthBoost * (0.7 + Math.random() * 0.6);
+            if (persist >= 2 + ctx.tier) return;
+            const type = this.pickFromRules('cave', ctx, P.y);
+            if (type) this.spawnNear(type, ctx, { cave: true, persist: true });
+            return;
+        }
+        if (ctx.isNight || ctx.tier < 1 || this._daySpawnT > 0) return;     // la nuit : apparitions normales
+        this._daySpawnT = D.DAY_SPAWN_EVERY / (1 + ctx.tier * 0.3) * (0.7 + Math.random() * 0.6);
+        if (persist >= 1 + ctx.tier) return;
+        const rules = LM.SPAWN.filter(r => r.where === 'surface' && r.time === 'any');
+        const type = this.pickFromRules('surface', Object.assign({}, ctx, { isNight: false }), P.y);
+        if (type && rules.some(r => r.type === type)) this.spawnNear(type, ctx, { persist: true });
     },
 
     _spawnAnimals(dt, ctx) {

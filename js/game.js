@@ -54,6 +54,7 @@ LM.game = {
         LM.audio.init();
         LM.ui.init();
         LM.entities.init(this.scene);
+        LM.danger.init(this.scene);       // 2.3 : dangers, événements, récompenses de survie
         LM.player.init();
         LM.input.init(this.renderer.domElement);
         this._bindInput();
@@ -172,6 +173,8 @@ LM.game = {
         this._resetState(mode);
         if (data) this._applySave(data);
         if (!fresh) this._dailyBonus();
+        LM.danger.reset();
+        LM.rewards.clear();
 
         const P = LM.player;
         let placed = false;
@@ -215,7 +218,7 @@ LM.game = {
         this.selected = mode === 'creative' ? 'dirt' : null;
         this.questIndex = 0;
         this.questProgress = 0;
-        this.stats = { mined: 0, ores: 0, placed: 0, kills: 0, coinsEarned: 0, nights: 0, deaths: 0, playTime: 0, crafted: 0, chests: 0, animals: 0, maxDepth: 0 };
+        this.stats = { mined: 0, ores: 0, placed: 0, kills: 0, coinsEarned: 0, nights: 0, deaths: 0, playTime: 0, crafted: 0, chests: 0, animals: 0, maxDepth: 0, life: { t: 0, kills: 0, ores: 0 } };
         Object.assign(this, LM.camp.defaults());       // camp, buildings, mineraiDex, collectionProgress
         this.dayTime = LM.CFG.START_TIME;
         this.cycleAuto = true;
@@ -247,6 +250,7 @@ LM.game = {
             this.selected = d.selected && this.inv[d.selected] > 0 ? d.selected : null;
             if (d.quest) { this.questIndex = num(d.quest.i, 0); this.questProgress = num(d.quest.p, 0); }
             if (d.stats) Object.assign(this.stats, d.stats);
+            if (!this.stats.life || typeof this.stats.life.t !== 'number') this.stats.life = { t: 0, kills: 0, ores: 0 };   // 2.3
             this.nightCount = num(d.nightCount, 0);
             LM.camp.load(this, d);          // 2.2 : clés absentes des anciennes sauvegardes → valeurs par défaut
             LM.camp.backfill(this);         // le Mineraidex reprend les minerais déjà trouvés
@@ -397,7 +401,12 @@ LM.game = {
             return;
         }
         if (code === 'KeyG' && !ui.openPanel) { this.eat(); return; }
-        if (code === 'KeyP') { if (ui.isOpen('panel-pause')) this.resume(); else if (!ui.openPanel) { this.openPause(); this.naturalBreakAd(); } return; }
+        // 2.3 : carte de récompense — V réclamer, X pub ×2
+        if (LM.rewards.current && !ui.openPanel && !this.dead) {
+            if (code === 'KeyV') { LM.rewards.claim(false); return; }
+            if (code === 'KeyX') { LM.rewards.claim(true); return; }
+        }
+        if (code === 'KeyP') { if (ui.isOpen('panel-pause')) this.resume(); else if (!ui.openPanel) this.openPause(); return; }
         if (code === 'KeyE') { this.toggleBag(); return; }
         if (code === 'KeyC' && this.mode === 'survival') { if (ui.isOpen('panel-camp')) ui.close(); else this.openCamp(); return; }
         if (code === 'KeyB') { if (ui.isOpen('panel-shop')) ui.close(); else this.tryOpenShop(true); return; }
@@ -416,7 +425,7 @@ LM.game = {
 
     _bindButtons() {
         const $ = (id) => document.getElementById(id);
-        $('btn-pause').addEventListener('click', () => { this.openPause(); this.naturalBreakAd(); });
+        $('btn-pause').addEventListener('click', () => this.openPause());
         $('btn-sound').addEventListener('click', (e) => {
             e.stopPropagation();
             this.settings.muted = !this.settings.muted;
@@ -449,32 +458,11 @@ LM.game = {
             });
         });
         $('btn-home').addEventListener('click', () => this.goHome());
-        $('btn-recover').addEventListener('click', async () => {
-            const btn = $('btn-recover');
-            if (btn.disabled || !this._lostOres) return;
-            btn.disabled = true;
-            const ok = await LM.platform.rewarded('revive');   // pub récompensée : récupère les minerais
-            btn.disabled = false;
-            if (ok) {
-                for (const k of Object.keys(this._lostOres)) {
-                    this.inv[k] = (this.inv[k] || 0) + this._lostOres[k];
-                }
-                this._lostOres = null;
-                btn.hidden = true;
-                document.getElementById('death-text').textContent = LM.t('death.recovered');
-                this._refreshHud();
-                this.saveGame();
-            }
-        });
-        $('btn-respawn').addEventListener('click', async () => {
-            const btn = $('btn-respawn');
-            if (btn.disabled) return;
-            btn.disabled = true;
-            this._adPending = false; this._lastMidgameAd = Date.now();
-            await LM.platform.midgame();        // pub entre la mort et la réapparition (gérée par le SDK)
-            btn.disabled = false;
-            this.respawn();
-        });
+        // 2.3 : « Continuer l'aventure ? » — se relever ici (gratuit toutes les 10 min, sinon pub récompensée) ou réapparaître au camp
+        $('btn-revive').addEventListener('click', () => this.revive());
+        $('btn-respawn').addEventListener('click', () => { if (this.dead) this.respawn(); });
+        $('reward-claim').addEventListener('click', () => LM.rewards.claim(false));
+        $('reward-ad').addEventListener('click', () => LM.rewards.claim(true));
     },
 
     // =========================================================
@@ -679,7 +667,7 @@ LM.game = {
 
     _break(hit, def) {
         if (!LM.world.set(hit.x, hit.y, hit.z, 0)) return;
-        if (def.key === 'lava' && this.mode === 'survival') { this.hurt(4); LM.ui.toast(LM.t('msg.lavaBurn'), 'warn'); }
+        if (def.key === 'lava' && this.mode === 'survival') { this.hurt(4, 'lava'); LM.ui.toast(LM.t('msg.lavaBurn'), 'warn'); }
         this._worldDirty = true;
         this._particles(hit.id);
         if (def.light) this._lightsT = 0;
@@ -693,6 +681,7 @@ LM.game = {
         const drop = def.drop === undefined ? def.key : def.drop;
         if (def.ore) {
             this.stats.ores++;
+            if (this.stats.life) this.stats.life.ores++;
             const drop0 = def.drop || def.key;
             this.stats.oreFound = this.stats.oreFound || {};
             this.stats.oreFound[drop0] = (this.stats.oreFound[drop0] || 0) + 1;
@@ -727,6 +716,15 @@ LM.game = {
         this._worldDirty = true;
         LM.audio.play('pickup');
         if (this.mode !== 'survival') { LM.ui.toast(LM.t('msg.chestCreative'), 'gold'); return; }
+        // 2.3 : coffre d'un lieu rare = coffre spécial (3 tirages, pub ×2 facultative)
+        if (LM.world.poisNear(hit.x, hit.z, 26).some(p => Math.hypot(p.x - hit.x, p.z - hit.z) < 26)) {
+            const loot = this.rollChestLoot(3);
+            this.stats.chests = (this.stats.chests || 0) + 1;
+            LM.rewards.offer({ kind: 'chest', title: LM.t('reward.chest'), coins: loot.coins, items: loot.items, placement: 'special_chest' });
+            LM.progress.checkAchievements(this);
+            this._saveSoon();
+            return;
+        }
         const got = this._rollChest();
         LM.ui.toast(LM.t('msg.chestLoot', { items: got.join(', ') || '—' }), 'gold');
         this._refreshHud();
@@ -750,6 +748,20 @@ LM.game = {
         this.stats.chests = (this.stats.chests || 0) + 1;
         LM.progress.checkAchievements(this);
         return got;
+    },
+
+    // 2.3 — Tirage sans rien donner (pour les cartes de récompense)
+    rollChestLoot(rolls) {
+        const rnd = (a) => a[0] + Math.floor(Math.random() * (a[1] - a[0] + 1));
+        const total = LM.CHEST_LOOT.reduce((a, e) => a + e.w, 0);
+        const out = { coins: 0, items: {} };
+        for (let i = 0; i < rolls; i++) {
+            let r = Math.random() * total;
+            const e = LM.CHEST_LOOT.find(x => (r -= x.w) < 0) || LM.CHEST_LOOT[0];
+            if (e.coins) out.coins += rnd(e.coins);
+            else out.items[e.item] = (out.items[e.item] || 0) + rnd(e.qty);
+        }
+        return out;
     },
 
     // Manger de la viande cuite (touche G) : +4 PV
@@ -923,6 +935,7 @@ LM.game = {
         LM.audio.play('kill');
         if (this.mode !== 'survival') return;
         this.stats.kills++;
+        if (this.stats.life) this.stats.life.kills++;
         LM.progress.bump(this, 'kills', 1);
         LM.progress.eventBump(this, 'kill', 1);
         if (mob.boss) {
@@ -1051,18 +1064,10 @@ LM.game = {
     // Pub interstitielle du lever du jour : jamais en pleine action (règle Playgama).
     // Elle est mise en attente et montrée à la prochaine pause naturelle :
     // fermeture de la boutique ou pause demandée par le joueur. Espacée d'au moins 3 minutes.
-    _midgameAd() {
-        if (this.mode !== 'survival' || !LM.platform.active) return;
-        this._adPending = true;
-    },
-    naturalBreakAd() {
-        if (!this._adPending || this.mode !== 'survival' || this.dead || !LM.platform.active) return;
-        const now = Date.now();
-        if (this._lastMidgameAd && now - this._lastMidgameAd < LM.CFG.MIDGAME_AD_DELAY * 1000) return;
-        this._adPending = false;
-        this._lastMidgameAd = now;
-        LM.platform.midgame();
-    },
+    // 2.3 : plus aucune pub imposée (interstitiel supprimé). Seules restent les pubs récompensées,
+    // toujours au choix du joueur. Fonctions conservées pour les appels existants.
+    _midgameAd() {},
+    naturalBreakAd() {},
 
     // Événement du week-end : pièces ×1,5 sur les monstres et les ventes (samedi et dimanche)
     eventMultiplier() {
@@ -1209,26 +1214,89 @@ LM.game = {
         if (this.health <= 0) this.die(source);
     },
 
-    die() {
+    // 2.3 — Mort : animation, puis « Continuer l'aventure ? ». Une partie des pièces est perdue,
+    // rendue si le joueur se relève sur place. Le sac, les outils et la progression sont conservés.
+    die(source) {
         if (this.dead) return;
         this.dead = true;
         LM.audio.play('death');
         LM.input.releaseAll();
-        let lost = 0;
-        this._lostOres = {};
-        if (this.mode === 'survival') {
+        const P = LM.player.pos, survival = this.mode === 'survival', D = LM.DANGER;
+        const L = this.stats.life || { t: 0, kills: 0, ores: 0 };
+        const loss = survival ? Math.min(D.DEATH_COIN_CAP, Math.floor(this.coins * D.DEATH_COIN_LOSS)) : 0;
+        this._death = { cause: source || 'mob', depth: Math.max(0, -Math.floor(P.y)), life: L.t, kills: L.kills, ores: L.ores, loss, best: false };
+        if (survival) {
             this.stats.deaths++;
-            { const q = this.currentQuest(); LM.platform.track('progression_failed', { step_id: q ? q.id : 'all_done', step_index: this.questIndex + 1, night: this.isNight() }); }
-            for (const k of LM.ORE_KEYS) {
-                const n = Math.floor((this.inv[k] || 0) / 2);
-                if (n > 0) { this.inv[k] -= n; lost += n; this._lostOres[k] = n; if (!this.inv[k]) delete this.inv[k]; }
-            }
+            if (L.t > (this.stats.bestLife || 0)) { this.stats.bestLife = L.t; this._death.best = L.t > 60; }
+            this.coins -= loss;            // appliqué tout de suite (rendu si on se relève)
+            LM.ui.updateCoins(this.coins);
+            { const q = this.currentQuest(); LM.platform.track('progression_failed', { step_id: q ? q.id : 'all_done', step_index: this.questIndex + 1, night: this.isNight(), cause: this._death.cause, life_s: Math.round(L.t) }); }
         }
-        document.getElementById('death-text').textContent = lost > 0 ? LM.t('death.lost', { n: lost }) : LM.t('death.noLoss');
-        // Phase 2 : récupérer les minerais perdus en regardant une pub récompensée
-        const recoverBtn = document.getElementById('btn-recover');
-        recoverBtn.hidden = !(lost > 0 && LM.platform.active);
+        // Animation de mort (la caméra tombe, l'écran rougit), puis l'écran de choix
+        this._deathAnim = 0;
+        document.body.classList.add('dying');
+        clearTimeout(this._deathTimer);
+        this._deathTimer = setTimeout(() => { if (this.dead) this._showDeath(); }, 1400);
+        this.saveGame();
+    },
+    freeReviveLeft() { return Math.max(0, LM.DANGER.FREE_REVIVE_MS - (Date.now() - (this.stats.freeReviveAt || 0))); },
+    _showDeath() {
+        const d = this._death, $ = (id) => document.getElementById(id), survival = this.mode === 'survival';
+        const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+        const causeKey = 'death.cause.' + d.cause;
+        const cause = LM.MONSTERS[d.cause] ? LM.t('death.cause.mobName', { m: LM.t('mob.' + d.cause) }) : (LM.t(causeKey) !== causeKey ? LM.t(causeKey) : LM.t('death.cause.mob'));
+        $('death-cause').textContent = cause;
+        const st = $('death-stats');
+        st.innerHTML = '';
+        st.hidden = !survival;
+        if (survival) {
+            const rows = [['death.s.life', mmss(d.life) + (d.best ? ' ★' : '')], ['death.s.depth', d.depth ? 'Y −' + d.depth : LM.t('death.s.surface')],
+                ['death.s.kills', d.kills], ['death.s.ores', d.ores], ['death.s.best', mmss(this.stats.bestLife || 0)]];
+            for (const [k, v] of rows) { const c = document.createElement('div'); c.innerHTML = '<span></span><b></b>'; c.firstChild.textContent = LM.t(k); c.lastChild.textContent = v; st.appendChild(c); }
+        }
+        const free = this.freeReviveLeft() <= 0;
+        const rv = $('btn-revive');
+        rv.hidden = !survival;
+        rv.classList.toggle('reward', !free);
+        rv.classList.toggle('free', free);
+        rv.disabled = !free && !LM.platform.active;
+        $('btn-revive-txt').textContent = free ? LM.t('death.reviveFree') : (LM.platform.active ? LM.t('death.reviveAd') : LM.t('death.adUnavailable'));
+        const left = Math.ceil(this.freeReviveLeft() / 1000);
+        $('revive-note').textContent = survival ? (free ? LM.t('death.reviveFreeNote') : LM.t('death.reviveNext', { t: mmss(left) })) : '';
+        $('btn-respawn-txt').textContent = d.loss > 0 ? LM.t('death.respawnLoss', { n: d.loss }) : LM.t('death.respawn');
         LM.ui.open('screen-death');
+        document.body.classList.remove('dying');
+    },
+    // Se relever sur place : gratuit une fois toutes les 10 minutes, sinon pub récompensée (jamais imposée)
+    async revive() {
+        if (!this.dead || this._reviving || this.mode !== 'survival') return;
+        const free = this.freeReviveLeft() <= 0;
+        if (!free) {
+            if (!LM.platform.active) return;
+            this._reviving = true;
+            const ok = await LM.platform.rewarded('revive');
+            this._reviving = false;
+            if (!ok) { LM.ui.toast(LM.t('msg.adUnavailable'), 'warn'); return; }
+        } else this.stats.freeReviveAt = Date.now();
+        LM.platform.track('revive', { free, cause: this._death.cause });
+        this.coins += this._death.loss;                    // les pièces perdues sont rendues
+        LM.ui.updateCoins(this.coins);
+        this.dead = false;
+        this.health = Math.max(1, Math.ceil(this.maxHealth() * LM.DANGER.REVIVE_HEALTH));
+        this.damageCd = 3;                                   // 3 s d'invincibilité
+        this.sinceDamage = 0;
+        const P = LM.player, safe = LM.danger.safePos();
+        if (['lava', 'toxic', 'fall', 'rock'].includes(this._death.cause) && safe) P.pos.set(safe[0], safe[1], safe[2]);
+        P.vel.set(0, 0, 0);
+        LM.danger._poison = null;
+        for (const m of LM.entities.monsters) {             // onde de choc : les créatures proches reculent
+            const p = m.group.position, d = Math.hypot(p.x - P.pos.x, p.z - P.pos.z);
+            if (d < 7 && !m.boss) for (let k = 0; k < 4; k++) LM.entities._move(m, (p.x - P.pos.x) / (d || 1) * 0.8, (p.z - P.pos.z) / (d || 1) * 0.8, 0);
+        }
+        LM.ui.close();
+        this._focusGame();
+        this._refreshHud();
+        LM.ui.toast(LM.t('death.revived'), 'gold');
         this.saveGame();
     },
 
@@ -1239,9 +1307,16 @@ LM.game = {
     },
 
     respawn() {
-        LM.platform.hideBanner();
+        clearTimeout(this._deathTimer);
+        document.body.classList.remove('dying');
         this._focusGame();
         this.dead = false;
+        if (this.mode === 'survival') {
+            this.stats.life = { t: 0, kills: 0, ores: 0 };    // nouvelle vie : le compteur de survie repart
+            LM.danger._survT = 0;
+            LM.danger._poison = null;
+            if (LM.danger.event) LM.danger._endEvent(false);
+        }
         this.health = this.maxHealth();
         this.sinceDamage = 99;
         LM.entities.clear();
@@ -1288,9 +1363,7 @@ LM.game = {
             LM.ui.toast(LM.t('msg.home'));
             this._saveSoon();
         };
-        // Retour à la surface : moment autorisé pour une pub (gérée par le SDK)
-        this._adPending = false; this._lastMidgameAd = Date.now();
-        LM.platform.midgame().then(go);
+        go();
     },
 
     // Bonus de minage +50 % pendant 5 minutes, débloqué par une pub récompensée
@@ -1442,13 +1515,10 @@ LM.game = {
         this.questProgress = 0;
         LM.audio.play('quest');
         LM.platform.happytime();
-        let rewardText = '';
-        if (r.coins) { this.coins += r.coins; this.stats.coinsEarned += r.coins; LM.ui.updateCoins(this.coins); rewardText = '+' + r.coins + ' ' + LM.t('ui.coins'); }
-        if (r.items) for (const k in r.items) {
-            if (k === 'arrow') this.ammo += r.items[k]; else this.addItem(k, r.items[k]);
-            rewardText += (rewardText ? ', ' : '+') + r.items[k] + ' ' + LM.t('item.' + k);
-        }
-        LM.ui.toast(LM.t('msg.questDone', { r: rewardText }), 'gold');
+        // 2.3 : la récompense passe par une carte (Réclamer, ou pub récompensée ×2)
+        const offer = { kind: 'quest', title: LM.t('reward.quest'), coins: r.coins || 0, items: Object.assign({}, r.items || {}), placement: 'quest_reward' };
+        LM.ui.toast(LM.t('msg.questDone', { r: '+' + LM.rewards.describe(offer, 1) }), 'gold');
+        LM.rewards.offer(offer);
         LM.ui.pulseQuest();
         LM.ui.renderHotbar();
         this._refreshHud();
@@ -1733,46 +1803,27 @@ LM.game = {
     _bonusStepDef() { return LM.CFG.PLAY_BONUS_STEPS[this._bonusStep || 0] || null; },
     _playBonusLeft() { const st = this._bonusStepDef(); return st ? Math.max(0, st.sec - (this._sessionPlay || 0)) : Infinity; },
 
+    // 2.3 : l'ancien bonus de temps de jeu devient la RÉCOMPENSE DE SURVIE (toutes les 2 min de vie, voir danger.js).
+    // Le bandeau affiche le temps restant ; un clic réclame la récompense en attente.
     _checkPlayBonus(dt) {
         this._sessionPlay = (this._sessionPlay || 0) + dt;
         this._bonusT = (this._bonusT || 0) - dt;
         if (this._bonusT > 0) return;
         this._bonusT = 0.5;
         this._renderPlayBonus();
-        if (!this._bonusStepDef() || this._bonusNotified === (this._bonusStep || 0)) return;
-        if (this._playBonusLeft() > 0) return;
-        this._bonusNotified = this._bonusStep || 0;
-        // Sur ordinateur, la souris est capturée par le jeu : le bonus est récupéré automatiquement
-        if (!this.touchMode) { this.claimPlayBonus(); return; }
-        LM.ui.toast(LM.t('bonus.ready'), 'gold');
-        LM.audio.play('quest');
     },
-
-    claimPlayBonus() {
-        const st = this._bonusStepDef();
-        if (!st || this._playBonusLeft() > 0) return;
-        this._bonusStep = (this._bonusStep || 0) + 1;
-        this.coins += st.coins;
-        this.stats.coinsEarned = (this.stats.coinsEarned || 0) + st.coins;
-        LM.ui.updateCoins(this.coins);
-        LM.audio.play('coin');
-        LM.ui.toast(LM.t('msg.playBonus', { n: st.coins }), 'gold');
-        LM.platform.track('milestone', { milestone_id: 'play_bonus', step_index: this._bonusStep });
-        this._renderPlayBonus();
-    },
-
+    claimPlayBonus() { if (LM.rewards.current) LM.rewards.claim(false); },
     _renderPlayBonus() {
         const el = document.getElementById('play-bonus');
         if (!el) return;
-        const st = this._bonusStepDef();
-        if (!st) { el.hidden = true; return; }
+        if (this.mode !== 'survival') { el.hidden = true; return; }
         el.hidden = false;
-        const left = this._playBonusLeft();
-        const ready = left <= 0;
+        const ready = !!(LM.rewards.current && LM.rewards.current.kind === 'survival');
         el.classList.toggle('ready', ready);
-        const t = Math.ceil(left);
-        const txt = ready ? LM.t('bonus.ready') : LM.t('bonus.countdown', { t: Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'), n: st.coins });
-        document.getElementById('play-bonus-text').textContent = txt;
+        const t = Math.ceil(LM.danger.survivalLeft());
+        const life = Math.floor(LM.danger.lifeTime());
+        const mmss = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+        document.getElementById('play-bonus-text').textContent = ready ? LM.t('bonus.ready') : LM.t('bonus.survival', { t: mmss(t), life: mmss(life) });
     },
 
     _refreshHud() {
@@ -1881,12 +1932,16 @@ LM.game = {
                 monstersEnabled: true,
                 damageEnabled: this._damageEnabled(),
                 safe: (x, z) => this.mode === 'survival' && Math.hypot(x, z) < LM.CFG.BASE_SAFE_RADIUS,
-                onPlayerHit: (dmg) => this.hurt(dmg, 'mob'),
+                onPlayerHit: (dmg, m) => { this.hurt(dmg, m ? m.type : 'mob'); if (m && this.mode === 'survival') LM.danger.poisonFrom(m); },
+                tier: LM.danger.tier(),
+                danger: this.mode === 'survival' && !this.dead,
+                underground: this.mode === 'survival' && LM.danger.underground(),
                 onArrowHit: (m, dmg) => { this._floatText('-' + dmg, 'hit'); LM.audio.play('hit'); if (ent.hitMonster(m, dmg, P.pos)) this._onKill(m); },
                 onArrowMiss: () => { if (this.mode === 'survival' && Math.random() < 0.5) { this.ammo++; this._refreshHud(); } },
             });
             this._updateTime(dt);
             this.stats.playTime += dt;
+            if (this.mode === 'survival' && !this.dead) { if (this.stats.life) this.stats.life.t += dt; LM.danger.update(dt); }
             this._checkPlayBonus(dt);
             // Indication près du comptoir
             const near = this.nearBase();
@@ -1925,6 +1980,17 @@ LM.game = {
         this.camera.position.set(P.pos.x, P.eyeY + P.stepSmooth, P.pos.z);
         this.camera.rotation.y = P.yaw;
         this.camera.rotation.x = P.pitch;
+        this.camera.rotation.z = 0;
+        // 2.3 : tremblement de terre / éboulement, et chute de la caméra à la mort
+        const sh = LM.danger.shakeOffset && LM.danger.shakeOffset();
+        if (sh && !this.paused) { this.camera.position.x += sh[0]; this.camera.position.y += sh[1]; this.camera.position.z += sh[2]; }
+        if (this.dead && this._deathAnim !== undefined) {
+            this._deathAnim = Math.min(1, this._deathAnim + rawDt / 1.2);
+            const e = 1 - Math.pow(1 - this._deathAnim, 3);
+            this.camera.position.y -= e * 1.3;
+            this.camera.rotation.z = e * 1.1;
+            this.camera.rotation.x = P.pitch * (1 - e) - e * 0.3;
+        }
 
         this._fpsFrames++; this._fpsT += dt;
         if (this._fpsT >= 0.5) {

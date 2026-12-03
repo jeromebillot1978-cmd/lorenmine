@@ -3,7 +3,7 @@
 <head>
     <!-- Playgama Bridge SDK : premier script de la page, initialisé avant le jeu -->
     <script src="https://bridge.playgama.com/v2/stable/playgama-bridge.js"></script>
-    <script>try { window.bridge.gameVersion = '2.2.0'; } catch (e) {}</script>
+    <script>try { window.bridge.gameVersion = '2.3.0'; } catch (e) {}</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>LorenMine – Mine Deeper</title>
@@ -58,6 +58,16 @@
             <div id="minimap-coords">0, 0, 0</div>
         </div>
 
+        <div id="event-banner" hidden><div class="ev-title"></div><div class="ev-text"></div><div class="ev-bar"><div></div></div></div>
+        <div id="reward-card" hidden>
+            <div class="rw-kicker"></div>
+            <div class="rw-loot"></div>
+            <div class="rw-actions">
+                <button id="reward-claim" class="btn small"><span class="rw-claim-txt"></span></button>
+                <button id="reward-ad" class="btn small reward"><svg class="svg-ico btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg><span class="rw-ad-txt"></span></button>
+            </div>
+            <div class="rw-timer"><div></div></div>
+        </div>
         <div id="rare-arrow" hidden><span id="rare-arrow-ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 12h-4.5v8h-5v-8H5z"/></svg></span><span id="rare-arrow-txt"></span></div>
         <div id="dex-reward" hidden><div class="dr-burst"></div><div class="dr-card"><div class="dr-kicker"></div><div class="dr-title"></div><div class="dr-text"></div></div><div class="dr-confetti"></div></div>
         <div id="quest-arrow" hidden><span id="quest-arrow-ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 12h-4.5v8h-5v-8H5z"/></svg></span><span id="quest-arrow-txt"></span></div>
@@ -225,9 +235,12 @@
     <div id="screen-death" class="panel dialog">
         <div class="panel-body center">
             <h1 data-i18n="death.title"></h1>
-            <p id="death-text"></p>
-            <button id="btn-recover" class="btn reward" hidden><svg class="svg-ico btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg><span data-i18n="death.recover"></span></button>
-            <button id="btn-respawn" class="btn primary" data-i18n="death.respawn"></button>
+            <p id="death-cause"></p>
+            <div id="death-stats"></div>
+            <h3 class="death-q" data-i18n="death.continue"></h3>
+            <button id="btn-revive" class="btn"><svg class="svg-ico btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg><span id="btn-revive-txt"></span></button>
+            <p id="revive-note" class="muted"></p>
+            <button id="btn-respawn" class="btn primary"><span id="btn-respawn-txt"></span></button>
         </div>
     </div>
 
@@ -257,6 +270,7 @@
     <script src="js/world.js"></script>
     <script src="js/decor.js"></script>
     <script src="js/camp.js"></script>
+    <script src="js/danger.js"></script>
     <script src="js/player.js"></script>
     <script src="js/entities.js"></script>
     <script src="js/save.js"></script>

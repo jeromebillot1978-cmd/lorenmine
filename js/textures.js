@@ -17,7 +17,7 @@ LM.tex = {
         'oak_top', 'planks', 'glass', 'leaves', 'torch', 'torch_top', 'bricks', 'bedrock',
         'coal_ore', 'copper_ore', 'iron_ore', 'gold_ore', 'ruby_ore', 'diamond_ore', 'lorenite_ore', 'trader_side',
         'trader_top', 'lava', 'obsidian', 'cactus_side', 'cactus_top', 'bench_top', 'bench_side', 'furnace_top', 'furnace_side', 'apple_leaves',
-        'basalt', 'basalt_top', 'crystal_block', 'mossy_bricks',
+        'basalt', 'basalt_top', 'crystal_block', 'mossy_bricks', 'fragile_stone', 'toxic_rock',
     ],
 
     // Générateur pseudo-aléatoire déterministe (mêmes textures à chaque lancement)
@@ -180,6 +180,22 @@ LM.tex = {
                     const cx = Math.floor(r() * T), cy = Math.floor(r() * T), len = 3 + Math.floor(r() * 4);
                     for (let k = 0; k < len; k++) { px((cx + k) % T, (cy + k) % T, this._hex(k % 2 ? '#7fe8ff' : '#e6fdff')); px((cx + k + 1) % T, (cy + k) % T, this._hex('#4fc8e8')); }
                 }
+                break;
+            }
+            // 2.3 : pierre fissurée (s'effondre) et roche toxique (poche de gaz)
+            case 'fragile_stone': {
+                noiseFill('#8a8a8a', 0.22);
+                const crack = this._hex('#3e3e3e');
+                for (let n = 0; n < 4; n++) {
+                    let x = 2 + Math.floor(r() * 12), y = 0;
+                    while (y < T) { px(x, y, crack); y++; x += Math.floor(r() * 3) - 1; if (r() < 0.25) px(x + 1, y, crack); }
+                }
+                break;
+            }
+            case 'toxic_rock': {
+                noiseFill('#5f6a52', 0.26);
+                speckles('#7cff3a', '#d4ff9a', 4);
+                for (let n = 0; n < 14; n++) px(Math.floor(r() * T), Math.floor(r() * T), this._hex('#3c5a1e'));
                 break;
             }
             case 'mossy_bricks': {
