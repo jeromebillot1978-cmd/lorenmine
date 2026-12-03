@@ -35,6 +35,8 @@ LM.platform = {
             this.env = 'playgama';
             this.locale = (navigator.language || 'en').slice(0, 2);
             this._listenAds();
+            this._syncFromCloud();
+            this._signalReady();
         } catch (e) {
             this.bridge = null;
             this.env = 'none';
@@ -123,11 +125,45 @@ LM.platform = {
     midgame() { return this.requestAd('midgame'); },
     rewarded() { return this.requestAd('rewarded'); },
 
+    // Le « game_ready » aide la plateforme à savoir que le jeu est jouable
+    _signalReady() {
+        try { this.bridge.platform.sendMessage('game_ready'); } catch (e) { /* facultatif */ }
+    },
+
+    // Les clés de sauvegarde sont aussi copiées dans le stockage Playgama (cloud),
+    // et restaurées au premier lancement sur un nouvel appareil.
+    _cloudKeys: ['lorenmine_settings', 'lorenmine_survival', 'lorenmine_survival_world', 'lorenmine_creative', 'lorenmine_creative_world', 'lorenmine_daily'],
+    _syncFromCloud() {
+        const st = this.bridge && this.bridge.storage;
+        if (!st) return;
+        try {
+            st.get(this._cloudKeys).then((data) => {
+                if (!data) return;
+                for (const k of this._cloudKeys) {
+                    if (data[k] != null && localStorage.getItem(k) == null) {
+                        try { localStorage.setItem(k, data[k]); } catch (e) {}
+                    }
+                }
+            }).catch(() => {});
+        } catch (e) { /* hors ligne : on reste sur localStorage */ }
+    },
+
     // --------- Stockage ---------
-    // localStorage pour le moment ; remplaçable ici sans toucher au reste du jeu.
+    // localStorage est la source principale (lecture synchrone) ;
+    // chaque écriture est aussi envoyée au stockage Playgama quand il est disponible.
     storage: {
         get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
-        set(key, value) { try { localStorage.setItem(key, value); return true; } catch (e) { return false; } },
-        remove(key) { try { localStorage.removeItem(key); } catch (e) {} },
+        set(key, value) {
+            let ok = false;
+            try { localStorage.setItem(key, value); ok = true; } catch (e) {}
+            const b = LM.platform.bridge;
+            if (b && b.storage) { try { b.storage.set(key, value).catch(() => {}); } catch (e) {} }
+            return ok;
+        },
+        remove(key) {
+            try { localStorage.removeItem(key); } catch (e) {}
+            const b = LM.platform.bridge;
+            if (b && b.storage) { try { b.storage.delete(key).catch(() => {}); } catch (e) {} }
+        },
     },
 };
