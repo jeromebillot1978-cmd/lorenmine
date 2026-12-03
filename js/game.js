@@ -1215,6 +1215,7 @@ LM.game = {
 
     respawn() {
         LM.platform.hideBanner();
+        this._focusGame();
         this.dead = false;
         this.health = this.maxHealth();
         this.sinceDamage = 99;
