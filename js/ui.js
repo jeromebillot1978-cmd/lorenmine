@@ -512,7 +512,7 @@ LM.ui = {
         const btn = this.$('btn-eat');
         if (!btn) return;
         const g = LM.game;
-        const n = g && g.mode === 'survival' && !g.dead && g.mats ? (g.mats.cooked_meat || 0) : 0;
+        const n = g && g.mode === 'survival' && !g.dead && g.mats ? (g.mats.cooked_meat || 0) + (g.inv.apple || 0) : 0;
         btn.hidden = !n;
         const img = btn.querySelector('img');
         if (img && !img.getAttribute('src')) img.src = LM.tex.icon('cooked_meat');

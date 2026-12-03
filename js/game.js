@@ -701,10 +701,12 @@ LM.game = {
     // Manger de la viande cuite (touche G) : +4 PV
     eat() {
         if (this.mode !== 'survival' || this.dead || this.paused) return;
-        if (!this.mats.cooked_meat) { LM.audio.play('deny'); LM.ui.toast(LM.t('msg.noFood'), 'warn'); return; }
+        const apples = this._stock('apple');
+        if (!apples && !this.mats.cooked_meat) { LM.audio.play('deny'); LM.ui.toast(LM.t('msg.noFood'), 'warn'); return; }
         if (this.health >= this.maxHealth()) { LM.ui.toast(LM.t('msg.fullHealth'), 'warn'); return; }
-        this._take('cooked_meat', 1);
-        this.health = Math.min(this.maxHealth(), this.health + 4);
+        // Les pommes d'abord (+2 PV), puis la viande cuite (+4 PV)
+        if (apples) { this._take('apple', 1); this.health = Math.min(this.maxHealth(), this.health + 2); }
+        else { this._take('cooked_meat', 1); this.health = Math.min(this.maxHealth(), this.health + 4); }
         LM.audio.play('pickup');
         this._refreshHud();
         this._saveSoon();

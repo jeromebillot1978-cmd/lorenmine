@@ -76,6 +76,7 @@ LM.BLOCKS = [
     { key: 'cactus',       hard: 0.6, tier: 0, render: 'opaque', tex: { top: 'cactus_top', side: 'cactus_side', bottom: 'cactus_top' } },
     { key: 'workbench',    hard: 1.5, tier: 0, render: 'opaque', tex: { top: 'bench_top', side: 'bench_side', bottom: 'planks' } },
     { key: 'furnace',      hard: 2.0, tier: 1, render: 'opaque', tex: { top: 'furnace_top', side: 'furnace_side', bottom: 'furnace_top' } },
+    { key: 'apple_leaves', hard: 0.2, tier: 0, drop: 'apple', render: 'cutout', tex: { all: 'apple_leaves' } },
 ];
 LM.BLOCK_ID = {};
 LM.BLOCKS.forEach((b, i) => { if (b) { b.id = i; LM.BLOCK_ID[b.key] = i; } });

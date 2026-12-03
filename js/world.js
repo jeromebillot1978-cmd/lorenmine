@@ -284,7 +284,8 @@
                         for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
                             if (dy <= 0 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
                             if (dy === 2 && Math.abs(dx) + Math.abs(dz) > 1) continue;
-                            set(lx0 + dx, top + dy, lz0 + dz, ID.leaves, true);
+                            const apple = hash3(tx + dx, top + dy, tz + dz, C.SEED + 1234) < 0.12;
+                            set(lx0 + dx, top + dy, lz0 + dz, apple ? ID.apple_leaves : ID.leaves, true);
                         }
                     }
                 }

@@ -356,4 +356,6 @@ LM_LANG.fr = {
     'bonus.countdown': 'Bonus de jeu dans {t}',
     'bonus.ready': 'Bonus de jeu prêt : appuyez pour le récupérer',
     'msg.playBonus': 'Bonus de jeu : +{n} pièces pour 7 minutes de jeu !',
+    'item.apple': 'Pomme',
+    'item.apple_leaves': 'Feuilles à pommes',
 };

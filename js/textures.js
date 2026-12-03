@@ -16,7 +16,7 @@ LM.tex = {
         'grass_top', 'grass_side', 'dirt', 'stone', 'rock', 'sand', 'snow', 'oak_side',
         'oak_top', 'planks', 'glass', 'leaves', 'torch', 'torch_top', 'bricks', 'bedrock',
         'coal_ore', 'copper_ore', 'iron_ore', 'gold_ore', 'ruby_ore', 'diamond_ore', 'lorenite_ore', 'trader_side',
-        'trader_top', 'lava', 'obsidian', 'cactus_side', 'cactus_top', 'bench_top', 'bench_side', 'furnace_top', 'furnace_side',
+        'trader_top', 'lava', 'obsidian', 'cactus_side', 'cactus_top', 'bench_top', 'bench_side', 'furnace_top', 'furnace_side', 'apple_leaves',
     ],
 
     // Générateur pseudo-aléatoire déterministe (mêmes textures à chaque lancement)
@@ -172,6 +172,7 @@ LM.tex = {
             case 'bedrock': noiseFill('#3a3a3a', 0.6); break;
             case 'lava': noiseFill('#e0531b', 0.35); speckles('#ffd23a', '#ff8a1c', 6); break;
             case 'obsidian': noiseFill('#1d1426', 0.3); speckles('#5a3d7a', '#8a6ab0', 4); break;
+            case 'apple_leaves': noiseFill('#3c7a2c', 0.16); speckles('#d62828', '#ff6b6b', 7); break;
             case 'cactus_side': noiseFill('#2f7d32', 0.12); for (let x = 2; x < T; x += 4) for (let y = 0; y < T; y++) px(x, y, shade(this._hex('#1f5c23'), 0.9)); break;
             case 'cactus_top': noiseFill('#3c9a3c', 0.1); for (let n = 0; n < 8; n++) px(Math.floor(r() * T), Math.floor(r() * T), shade(this._hex('#e8f0c0'), 1)); break;
             case 'bench_top': { const b = this._hex('#c19a5b'); for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { let k = 0.9 + r() * 0.12; if (x % 8 === 0 || y % 8 === 0) k = 0.6; if (x > 3 && x < 12 && y > 3 && y < 12) k = 0.75; px(x, y, shade(b, k)); } break; }
@@ -230,6 +231,7 @@ LM.tex = {
         else if (key === 'coin') this._drawCoin(ctx, S);
         else if (key === 'backpack') this._drawBackpack(ctx, S);
         else if (key === 'heart') this._drawHeart(ctx, S);
+        else if (key === 'apple') { ctx.fillStyle = '#d62828'; ctx.beginPath(); ctx.arc(16, 18, 8, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#3c7a2c'; ctx.fillRect(15, 6, 2, 5); }
         else if (LM.MAT_COLORS && LM.MAT_COLORS[key]) { ctx.fillStyle = LM.MAT_COLORS[key]; ctx.fillRect(7, 7, 18, 18); ctx.strokeStyle = '#222'; ctx.strokeRect(7.5, 7.5, 17, 17); }
         else if (key === 'hand') this._drawFist(ctx, S);
         const url = cv.toDataURL();
