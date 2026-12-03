@@ -617,9 +617,30 @@ LM.game = {
         this._saveSoon();
     },
 
+    // Coffre : ouvert une seule fois (il disparaît après le butin)
+    openChest(hit) {
+        const rnd = (a) => a[0] + Math.floor(Math.random() * (a[1] - a[0] + 1));
+        LM.world.set(hit.x, hit.y, hit.z, 0);
+        this._worldDirty = true;
+        LM.audio.play('pickup');
+        if (this.mode !== 'survival') { LM.ui.toast(LM.t('msg.chestCreative'), 'gold'); return; }
+        const total = LM.CHEST_LOOT.reduce((a, e) => a + e.w, 0);
+        const got = [];
+        for (let i = 0; i < 2; i++) {
+            let r = Math.random() * total;
+            const e = LM.CHEST_LOOT.find(x => (r -= x.w) < 0) || LM.CHEST_LOOT[0];
+            if (e.coins) { const c = rnd(e.coins); this.addCoins(c); got.push(c + ' ' + LM.t('item.coins')); }
+            else { const n = rnd(e.qty); const add = this.addItem(e.item, n); if (add) got.push(add + ' ' + LM.t('item.' + e.item)); }
+        }
+        LM.ui.toast(LM.t('msg.chestLoot', { items: got.join(', ') || '—' }), 'gold');
+        this._refreshHud();
+        this._saveSoon();
+    },
+
     useSecondary() {
         const hit = this._target;
         if (hit && LM.BLOCKS[hit.id].key === 'trader') { this.tryOpenShop(true); return; }
+        if (hit && LM.BLOCKS[hit.id].key === 'chest') { this.openChest(hit); return; }
         if (!this.selected) { this._msg('noplace', LM.t('msg.nothingToPlace'), 'warn', 2); return; }
         this.placeBlock(this.selected);
     },

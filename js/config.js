@@ -68,6 +68,7 @@ LM.BLOCKS = [
     { key: 'lorenite_ore', hard: 6.0, tier: 5, drop: 'lorenite', ore: true, render: 'opaque', tex: { all: 'lorenite_ore' } },
     { key: 'bedrock',      hard: Infinity, tier: 99, drop: null, render: 'opaque', tex: { all: 'bedrock' } },
     { key: 'trader',       hard: Infinity, tier: 99, drop: null, render: 'opaque', tex: { top: 'trader_top', side: 'trader_side', bottom: 'planks' } },
+    { key: 'chest',        hard: 1.2, tier: 0, render: 'opaque', tex: { all: 'planks' } },
 ];
 LM.BLOCK_ID = {};
 LM.BLOCKS.forEach((b, i) => { if (b) { b.id = i; LM.BLOCK_ID[b.key] = i; } });
@@ -151,6 +152,17 @@ LM.RECIPES = [
     { id: 'torches', out: 'torch',  qty: 12, inputs: { coal: 2 } },
     { id: 'glass',   out: 'glass',  qty: 8,  inputs: { iron: 2 } },
     { id: 'bricks',  out: 'bricks', qty: 12, inputs: { copper: 3, coal: 1 } },
+    { id: 'chest',   out: 'chest',  qty: 1,  inputs: { planks: 8, iron: 2 } },
+];
+
+// Butin d'un coffre (Phase 2) : deux tirages pondérés par coffre
+LM.CHEST_LOOT = [
+    { w: 4, coins: [15, 40] },
+    { w: 4, item: 'arrow',  qty: [4, 10] },
+    { w: 3, item: 'copper', qty: [2, 5] },
+    { w: 2, item: 'iron',   qty: [1, 3] },
+    { w: 1, item: 'gold',   qty: [1, 2] },
+    { w: 1, item: 'ruby',   qty: [1, 1] },
 ];
 
 // ------------------------------------------------------------
