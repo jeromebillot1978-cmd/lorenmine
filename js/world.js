@@ -258,6 +258,7 @@
                             else id = ID.grass;
                         } else if (y >= h - 2) id = ID.dirt;
                         else if (y <= -56 && hash3(x >> 2, y >> 2, z >> 2, C.SEED + 900) < 0.22) id = ID.lava;   // Lava Depths
+                        else if (y <= -80) id = this._oreAt(x, y, z) || ID.obsidian;                              // Abysse (couche 5)
                         else id = this._oreAt(x, y, z) || ID.stone;
                         set(lx, y, lz, id);
                     }

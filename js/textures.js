@@ -16,7 +16,7 @@ LM.tex = {
         'grass_top', 'grass_side', 'dirt', 'stone', 'rock', 'sand', 'snow', 'oak_side',
         'oak_top', 'planks', 'glass', 'leaves', 'torch', 'torch_top', 'bricks', 'bedrock',
         'coal_ore', 'copper_ore', 'iron_ore', 'gold_ore', 'ruby_ore', 'diamond_ore', 'lorenite_ore', 'trader_side',
-        'trader_top', 'lava',
+        'trader_top', 'lava', 'obsidian',
     ],
 
     // Générateur pseudo-aléatoire déterministe (mêmes textures à chaque lancement)
@@ -171,6 +171,7 @@ LM.tex = {
             }
             case 'bedrock': noiseFill('#3a3a3a', 0.6); break;
             case 'lava': noiseFill('#e0531b', 0.35); speckles('#ffd23a', '#ff8a1c', 6); break;
+            case 'obsidian': noiseFill('#1d1426', 0.3); speckles('#5a3d7a', '#8a6ab0', 4); break;
             case 'coal_ore':     noiseFill('#8a8a8a', 0.2); speckles('#1e1e1e', '#4a4a4a', 5); break;
             case 'copper_ore':   noiseFill('#8a8a8a', 0.2); speckles('#c8692e', '#ffb27a', 5); break;
             case 'iron_ore':     noiseFill('#8a8a8a', 0.2); speckles('#d8b19a', '#fff0e0', 5); break;

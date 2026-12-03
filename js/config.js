@@ -9,7 +9,7 @@ LM.VERSION = '1.0.0';
 
 LM.CFG = {
     CHUNK: 16,
-    Y_MIN: -64,              // réservé aux couches profondes (Phase 2)
+    Y_MIN: -96,              // socle du monde : couches profondes et Abysse (couche 5)
     Y_MAX: 95,
     WORLD_RADIUS: 200,       // le monde fait 400 × 400 blocs
     SEED: 1337,
@@ -70,6 +70,7 @@ LM.BLOCKS = [
     { key: 'trader',       hard: Infinity, tier: 99, drop: null, render: 'opaque', tex: { top: 'trader_top', side: 'trader_side', bottom: 'planks' } },
     { key: 'chest',        hard: 1.2, tier: 0, render: 'opaque', tex: { all: 'planks' } },
     { key: 'lava',         hard: 1.0, tier: 0, drop: null, render: 'opaque', tex: { all: 'lava' } },   // casser la lave brûle
+    { key: 'obsidian',     hard: 4.5, tier: 4, render: 'opaque', tex: { all: 'obsidian' } },          // Abysse (couche 5)
 ];
 LM.BLOCK_ID = {};
 LM.BLOCKS.forEach((b, i) => { if (b) { b.id = i; LM.BLOCK_ID[b.key] = i; } });
@@ -95,6 +96,8 @@ LM.ORE_KEYS = Object.keys(LM.ORES);
 // Couches profondes (Phase 2) : listées d'abord, donc prioritaires dans leur bande.
 //   Deep Mines : rubis (-24 à -1), diamant (-40 à -25), Lorenite (-64 à -41)
 LM.ORE_GEN = [
+    // Abysse (couche 5, sous Y -80) : Lorenite plus fréquente
+    { block: 'lorenite_ore', minY: -96, maxY: -80, chance: 0.03 },
     { block: 'lorenite_ore', minY: -64, maxY: -41, chance: 0.012 },
     { block: 'diamond_ore',  minY: -40, maxY: -25, chance: 0.018 },
     { block: 'ruby_ore',     minY: -24, maxY: -1,  chance: 0.022 },
