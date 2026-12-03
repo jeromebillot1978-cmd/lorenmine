@@ -346,7 +346,7 @@ LM.ui = {
             }
         } else if (this._shopTab === 'upgrades') {
             LM.PICKAXES.forEach((p, i) => {
-                if (p.phase === 2 || i === 0) return;
+                if (i === 0) return;
                 const owned = g.pickaxe >= i;
                 const prevOk = g.pickaxe >= i - 1;
                 row(p.key, LM.t('item.' + p.key), LM.t('shop.pickDesc', { n: p.tier, ore: LM.t('item.' + this._oreForTier(p.tier)) }),

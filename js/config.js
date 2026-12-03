@@ -88,7 +88,12 @@ LM.ORES = {
 LM.ORE_KEYS = Object.keys(LM.ORES);
 
 // Génération des minerais (couche Surface) — y absolu, probabilité par bloc de pierre
+// Couches profondes (Phase 2) : listées d'abord, donc prioritaires dans leur bande.
+//   Deep Mines : rubis (-24 à -1), diamant (-40 à -25), Lorenite (-64 à -41)
 LM.ORE_GEN = [
+    { block: 'lorenite_ore', minY: -64, maxY: -41, chance: 0.012 },
+    { block: 'diamond_ore',  minY: -40, maxY: -25, chance: 0.018 },
+    { block: 'ruby_ore',     minY: -24, maxY: -1,  chance: 0.022 },
     { block: 'gold_ore',   maxY: 9,  chance: 0.022 },
     { block: 'iron_ore',   maxY: 18, chance: 0.035 },
     { block: 'copper_ore', maxY: 40, chance: 0.045 },
@@ -97,14 +102,13 @@ LM.ORE_GEN = [
 
 // ------------------------------------------------------------
 // PIOCHES — tier : niveau de minage ; speed : vitesse
-// phase : 2 = prévu pour la Phase 2 (non vendu en Phase 1)
 // ------------------------------------------------------------
 LM.PICKAXES = [
     { key: 'wooden_pickaxe',  tier: 1, speed: 1.6, price: 0,    color: '#a8783c' },
     { key: 'stone_pickaxe',   tier: 2, speed: 2.6, price: 25,   color: '#8d8d8d' },
     { key: 'iron_pickaxe',    tier: 3, speed: 4.0, price: 120,  color: '#e6dbd0' },
-    { key: 'gold_pickaxe',    tier: 4, speed: 5.5, price: 400,  color: '#f2c12e', phase: 2 },
-    { key: 'diamond_pickaxe', tier: 5, speed: 7.5, price: 1200, color: '#4de3e8', phase: 2 },
+    { key: 'gold_pickaxe',    tier: 4, speed: 5.5, price: 400,  color: '#f2c12e' },
+    { key: 'diamond_pickaxe', tier: 5, speed: 7.5, price: 1200, color: '#4de3e8' },
 ];
 LM.HAND = { key: 'hand', tier: 0, speed: 1 };
 

@@ -301,7 +301,7 @@
         _oreAt(x, y, z) {
             for (let k = 0; k < LM.ORE_GEN.length; k++) {
                 const g = LM.ORE_GEN[k];
-                if (y > g.maxY) continue;
+                if (y > g.maxY || y < (g.minY === undefined ? -Infinity : g.minY)) continue;
                 // Filons : un tirage par groupe de 2×2×2 blocs, puis un tirage par bloc
                 if (hash3(x >> 1, y >> 1, z >> 1, C.SEED + 300 + k * 17) < g.chance * 2.2 &&
                     hash3(x, y, z, C.SEED + 400 + k * 17) < 0.55) return ID[g.block];
