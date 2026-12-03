@@ -301,6 +301,8 @@ LM.game = {
             this.scene.fog.near = s.renderDistance * 0.45;
             this.scene.fog.far = s.renderDistance;
             this.camera.far = s.renderDistance * 1.6;
+            // Le dôme du ciel (rayon 300) doit rester dans le champ de la caméra, sinon le dégradé n'est jamais visible
+            if (this.skyDome) this.skyDome.scale.setScalar(Math.min(1, this.camera.far * 0.92 / 300));
             this.camera.updateProjectionMatrix();
         }
         LM.player.flySpeed = s.flySpeed;
