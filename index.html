@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>LorenMine – Mine Deeper</title>
+    <meta name="description" content="LorenMine: mine ores, sell your haul, upgrade your pickaxe and dig deeper into a blocky world. Survive the night, or build freely in Creative mode.">
+    <meta name="theme-color" content="#1b1430">
+    <meta name="author" content="Jercat">
+    <meta name="robots" content="index, follow">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="LorenMine">
+    <meta property="og:url" content="https://lorenmine.vercel.app/">
+    <meta property="og:title" content="LorenMine – Mine Deeper">
+    <meta property="og:description" content="Mine ores, sell your haul, upgrade your pickaxe and dig deeper. Free browser game for PC, mobile and tablet.">
+    <meta property="og:image" content="https://lorenmine.vercel.app/lorenmine.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="LorenMine – Mine Deeper">
+    <meta name="twitter:image" content="https://lorenmine.vercel.app/lorenmine.png">
+    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="apple-touch-icon" href="favicon.png">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="is-loading">
+
+    <!-- ================= HUD ================= -->
+    <div id="hud">
+        <div id="quest-card" class="hud-card">
+            <img id="quest-icon" alt="">
+            <div id="quest-body">
+                <div id="quest-title"></div>
+                <div id="quest-text"></div>
+                <div class="bar"><div id="quest-fill"></div></div>
+            </div>
+        </div>
+
+        <div id="top-right">
+            <div id="chip-coins" class="chip"><img class="ico" data-icon="coin" alt=""><span id="coins-value">0</span></div>
+            <div id="chip-time" class="chip"><span id="time-icon">☀</span><span id="time-value">06:00</span></div>
+            <button id="btn-pause" class="icon-btn" data-i18n-aria="ui.pause" data-i18n-title="ui.pause"><span class="pause-bars"></span></button>
+        </div>
+
+        <div id="minimap-wrap">
+            <canvas id="minimap" width="128" height="128"></canvas>
+            <div id="minimap-coords">0, 0, 0</div>
+        </div>
+
+        <div id="crosshair">
+            <svg viewBox="0 0 40 40" aria-hidden="true">
+                <circle id="mine-ring-bg" cx="20" cy="20" r="14"></circle>
+                <circle id="mine-ring" cx="20" cy="20" r="14"></circle>
+                <path d="M20 13v14M13 20h14" class="cross"></path>
+            </svg>
+        </div>
+
+        <div id="bottom-center">
+            <div id="item-name"></div>
+            <div id="status-row">
+                <div id="health" class="meter"><img class="ico" data-icon="heart" alt=""><div class="bar"><div id="health-fill"></div></div><span id="health-text">20</span></div>
+                <div id="pack" class="meter"><img class="ico" data-icon="backpack" alt=""><div class="bar"><div id="pack-fill"></div></div><span id="pack-text">0/120</span></div>
+                <div id="weapon-chip" class="meter"><img id="weapon-icon" class="ico" alt=""><span id="ammo-text"></span></div>
+            </div>
+            <div id="hotbar"></div>
+        </div>
+
+        <div id="toasts"></div>
+        <div id="prompt"></div>
+        <div id="fps"></div>
+        <div id="damage-flash"></div>
+
+        <div id="hint-overlay">
+            <div id="hint-title" data-i18n="hint.title"></div>
+            <ul id="hint-list"></ul>
+            <button id="hint-close" class="btn small" data-i18n="ui.gotIt"></button>
+        </div>
+    </div>
+
+    <!-- ================= Commandes tactiles ================= -->
+    <div id="touch-controls">
+        <div id="joystick"><div id="joystick-knob"></div></div>
+        <div id="touch-buttons">
+            <button id="tb-action" class="tbtn big" data-i18n-aria="touch.mine"><img data-icon="wooden_pickaxe" alt=""></button>
+            <button id="tb-place" class="tbtn" data-i18n-aria="touch.place"><span class="tb-place-ico"></span></button>
+            <button id="tb-jump" class="tbtn" data-i18n-aria="touch.jump"><span class="arrow-up"></span></button>
+            <button id="tb-down" class="tbtn creative-only" data-i18n-aria="touch.down"><span class="arrow-down"></span></button>
+            <button id="tb-weapon" class="tbtn small" data-i18n-aria="touch.weapon"><img id="tb-weapon-icon" alt=""></button>
+            <button id="tb-bag" class="tbtn small" data-i18n-aria="touch.bag"><img data-icon="backpack" alt=""></button>
+            <button id="tb-fly" class="tbtn small creative-only" data-i18n-aria="touch.fly"><span class="fly-ico">✈</span></button>
+            <button id="tb-shop" class="tbtn small" data-i18n-aria="touch.shop"><img data-icon="coin" alt=""></button>
+        </div>
+    </div>
+
+    <!-- Clic pour jouer (PC : capture de la souris) -->
+    <div id="click-to-play" class="overlay">
+        <div class="ctp-box">
+            <div class="ctp-title" data-i18n="ui.clickToPlay"></div>
+            <div class="ctp-sub" data-i18n="ui.clickToPlaySub"></div>
+        </div>
+    </div>
+
+    <!-- ================= Panneaux ================= -->
+    <div id="panel-bag" class="panel">
+        <div class="panel-head"><h2 data-i18n="bag.title"></h2><button class="close-btn" data-close data-i18n-aria="ui.close">×</button></div>
+        <div class="panel-body">
+            <div id="bag-capacity"></div>
+            <h3 data-i18n="bag.equipment"></h3>
+            <div id="bag-equipment" class="grid"></div>
+            <h3 data-i18n="bag.items"></h3>
+            <div id="bag-items" class="grid"></div>
+            <div id="bag-actions"><button id="btn-home" class="btn" data-i18n="bag.home"></button></div>
+        </div>
+    </div>
+
+    <div id="panel-shop" class="panel">
+        <div class="panel-head"><h2 data-i18n="shop.title"></h2><button class="close-btn" data-close data-i18n-aria="ui.close">×</button></div>
+        <div class="tabs">
+            <button class="tab active" data-tab="sell" data-i18n="shop.tabSell"></button>
+            <button class="tab" data-tab="upgrades" data-i18n="shop.tabUpgrades"></button>
+            <button class="tab" data-tab="gear" data-i18n="shop.tabGear"></button>
+        </div>
+        <div class="panel-body"><div id="shop-content"></div></div>
+    </div>
+
+    <div id="panel-pause" class="panel">
+        <div class="panel-head"><h2 data-i18n="pause.title"></h2></div>
+        <div class="panel-body menu">
+            <button id="btn-resume" class="btn primary" data-i18n="pause.resume"></button>
+            <div id="mode-row">
+                <span data-i18n="pause.mode"></span>
+                <div class="seg">
+                    <button id="btn-mode-survival" class="seg-btn" data-i18n="mode.survival"></button>
+                    <button id="btn-mode-creative" class="seg-btn" data-i18n="mode.creative"></button>
+                </div>
+            </div>
+            <div id="creative-tools" class="creative-only">
+                <span data-i18n="pause.creativeTools"></span>
+                <div class="seg">
+                    <button id="btn-day" class="seg-btn" data-i18n="creative.day"></button>
+                    <button id="btn-night" class="seg-btn" data-i18n="creative.night"></button>
+                    <button id="btn-cycle" class="seg-btn" data-i18n="creative.cycle"></button>
+                    <button id="btn-weather" class="seg-btn" data-i18n="creative.weather"></button>
+                </div>
+            </div>
+            <button id="btn-settings" class="btn" data-i18n="pause.settings"></button>
+            <button id="btn-controls" class="btn" data-i18n="pause.controls"></button>
+            <button id="btn-stats" class="btn" data-i18n="pause.stats"></button>
+            <button id="btn-reset" class="btn danger" data-i18n="pause.reset"></button>
+            <div class="version">LorenMine <span id="version"></span> · Jercat</div>
+        </div>
+    </div>
+
+    <div id="panel-settings" class="panel">
+        <div class="panel-head"><h2 data-i18n="settings.title"></h2><button class="close-btn" data-close data-i18n-aria="ui.close">×</button></div>
+        <div class="panel-body">
+            <div class="row"><label data-i18n="settings.language"></label>
+                <div class="seg"><button class="seg-btn" data-lang="en">English</button><button class="seg-btn" data-lang="fr">Français</button></div></div>
+            <div class="row"><label for="set-volume" data-i18n="settings.volume"></label><input type="range" id="set-volume" min="0" max="100" step="5"><span id="set-volume-val"></span></div>
+            <div class="row"><label for="set-sens" data-i18n="settings.sensitivity"></label><input type="range" id="set-sens" min="1" max="20" step="1"><span id="set-sens-val"></span></div>
+            <div class="row"><label for="set-distance" data-i18n="settings.distance"></label><input type="range" id="set-distance" min="48" max="192" step="16"><span id="set-distance-val"></span></div>
+            <div class="row"><label for="set-quality" data-i18n="settings.quality"></label>
+                <select id="set-quality"><option value="low" data-i18n="settings.low"></option><option value="medium" data-i18n="settings.medium"></option><option value="high" data-i18n="settings.high"></option></select></div>
+            <div class="row creative-only"><label for="set-fly" data-i18n="settings.flySpeed"></label><input type="range" id="set-fly" min="4" max="24" step="1"><span id="set-fly-val"></span></div>
+            <div class="row creative-only"><label for="set-damage" data-i18n="settings.creativeDamage"></label><input type="checkbox" id="set-damage"></div>
+            <div class="row"><label for="set-fps" data-i18n="settings.showFps"></label><input type="checkbox" id="set-fps"></div>
+        </div>
+    </div>
+
+    <div id="panel-controls" class="panel">
+        <div class="panel-head"><h2 data-i18n="pause.controls"></h2><button class="close-btn" data-close data-i18n-aria="ui.close">×</button></div>
+        <div class="panel-body"><ul id="controls-list" class="keys"></ul></div>
+    </div>
+
+    <div id="panel-stats" class="panel">
+        <div class="panel-head"><h2 data-i18n="pause.stats"></h2><button class="close-btn" data-close data-i18n-aria="ui.close">×</button></div>
+        <div class="panel-body"><ul id="stats-list" class="keys"></ul></div>
+    </div>
+
+    <div id="dialog-confirm" class="panel dialog">
+        <div class="panel-body">
+            <p id="confirm-text"></p>
+            <div class="dialog-actions">
+                <button id="confirm-cancel" class="btn" data-i18n="ui.cancel"></button>
+                <button id="confirm-ok" class="btn danger" data-i18n="ui.confirm"></button>
+            </div>
+        </div>
+    </div>
+
+    <div id="screen-death" class="panel dialog">
+        <div class="panel-body center">
+            <h1 data-i18n="death.title"></h1>
+            <p id="death-text"></p>
+            <button id="btn-respawn" class="btn primary" data-i18n="death.respawn"></button>
+        </div>
+    </div>
+
+    <div id="screen-loading">
+        <div class="logo">Loren<span>Mine</span></div>
+        <div class="tagline" data-i18n="loading.tagline">Mine deeper.</div>
+        <div class="load-bar"><div id="load-fill"></div></div>
+    </div>
+
+    <div id="screen-error" class="overlay">
+        <div class="ctp-box">
+            <div class="ctp-title" data-i18n="error.title"></div>
+            <div class="ctp-sub" data-i18n="error.webgl"></div>
+        </div>
+    </div>
+
+    <div id="modal-backdrop"></div>
+
+    <script src="lib/three.min.js"></script>
+    <script src="lang/en.js"></script>
+    <script src="lang/fr.js"></script>
+    <script src="js/config.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/platform.js"></script>
+    <script src="js/audio.js"></script>
+    <script src="js/textures.js"></script>
+    <script src="js/world.js"></script>
+    <script src="js/player.js"></script>
+    <script src="js/entities.js"></script>
+    <script src="js/save.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/input.js"></script>
+    <script src="js/game.js"></script>
+</body>
+</html>
