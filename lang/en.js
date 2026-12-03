@@ -111,6 +111,7 @@ LM_LANG.en = {
     'msg.daily': 'Daily bonus: +{n} coins!',
     'boss.stone_golem': 'Stone Golem',
     'boss.spider_queen': 'Spider Queen',
+    'boss.magma_king': 'Magma King',
     'boss.warn': 'Boss incoming: {name}!',
     'boss.defeated': 'Boss defeated! +{n} coins',
     'shop.sellAll': 'Sell all for {n}',

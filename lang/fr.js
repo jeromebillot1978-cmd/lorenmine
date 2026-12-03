@@ -111,6 +111,7 @@ LM_LANG.fr = {
     'msg.daily': 'Bonus quotidien : +{n} pièces !',
     'boss.stone_golem': 'Golem de pierre',
     'boss.spider_queen': 'Reine des araignées',
+    'boss.magma_king': 'Roi de magma',
     'boss.warn': 'Boss en approche : {name} !',
     'boss.defeated': 'Boss vaincu ! +{n} pièces',
     'shop.sellAll': 'Tout vendre pour {n}',

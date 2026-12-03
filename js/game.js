@@ -699,7 +699,7 @@ LM.game = {
                 const z = Math.floor(P.z + Math.sin(ang) * 24) + 0.5;
                 const g = LM.world.groundAt(x, z);
                 if (g === null) continue;
-                LM.entities.spawnMonster(b.monster, x, g, z, { boss: true, key, hp: b.hp, scale: b.scale, damage: b.damage, speed: b.speed });
+                LM.entities.spawnMonster(b.monster, x, g, z, { boss: true, key, hp: b.hp, scale: b.scale, damage: b.damage, speed: b.speed, tint: b.tint });
                 LM.ui.toast(LM.t('boss.warn', { name: LM.t('boss.' + key) }), 'warn');
                 this._updateBossBar();
                 return;
@@ -724,7 +724,7 @@ LM.game = {
             const z = Math.floor(p.z + (Math.random() * 6 - 3)) + 0.5;
             const g = LM.world.groundAt(x, z);
             if (g === null || !LM.entities._free(x, g, z)) continue;
-            LM.entities.spawnMonster(cfg.monster, x, g, z);
+            LM.entities.spawnMonster(cfg.summon.monster, x, g, z);
         }
     },
 

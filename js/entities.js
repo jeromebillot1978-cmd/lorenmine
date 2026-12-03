@@ -112,6 +112,7 @@ LM.entities = {
         mesh.group.position.set(x, y, z);
         const boss = opts && opts.boss;
         if (boss) mesh.group.scale.setScalar(opts.scale || 2);
+        if (boss && opts.tint) mesh.bodyMat.color.setHex(opts.tint);
         this.scene.add(mesh.group);
         const hp = boss ? opts.hp : t.hp;
         const m = Object.assign(mesh, {
