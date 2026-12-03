@@ -69,6 +69,7 @@ LM.BLOCKS = [
     { key: 'bedrock',      hard: Infinity, tier: 99, drop: null, render: 'opaque', tex: { all: 'bedrock' } },
     { key: 'trader',       hard: Infinity, tier: 99, drop: null, render: 'opaque', tex: { top: 'trader_top', side: 'trader_side', bottom: 'planks' } },
     { key: 'chest',        hard: 1.2, tier: 0, render: 'opaque', tex: { all: 'planks' } },
+    { key: 'lava',         hard: 1.0, tier: 0, drop: null, render: 'opaque', tex: { all: 'lava' } },   // casser la lave brûle
 ];
 LM.BLOCK_ID = {};
 LM.BLOCKS.forEach((b, i) => { if (b) { b.id = i; LM.BLOCK_ID[b.key] = i; } });

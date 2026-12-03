@@ -137,6 +137,7 @@ LM_LANG.fr = {
     'item.coins': 'pièces',
     'msg.chestLoot': 'Coffre ouvert : {items}',
     'msg.chestCreative': 'Les coffres donnent du butin en mode Survie.',
+    'msg.lavaBurn': 'La lave vous brûle !',
     'shop.sellAll': 'Tout vendre pour {n}',
     'shop.pickDesc': 'Mine plus vite · peut miner : {ore} (niveau {n})',
     'shop.owned': 'Acquis',

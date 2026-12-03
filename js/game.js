@@ -592,6 +592,7 @@ LM.game = {
 
     _break(hit, def) {
         if (!LM.world.set(hit.x, hit.y, hit.z, 0)) return;
+        if (def.key === 'lava' && this.mode === 'survival') { this.hurt(4); LM.ui.toast(LM.t('msg.lavaBurn'), 'warn'); }
         this._worldDirty = true;
         this._particles(hit.id);
         if (def.light) this._lightsT = 0;

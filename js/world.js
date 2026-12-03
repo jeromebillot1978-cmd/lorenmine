@@ -247,8 +247,8 @@
                     const h = this._height(x, z);
                     const raw = h - this.heightOffset;          // relief d'origine (biomes, eau, neige)
                     const water = isWater(x, z, raw);
-                    set(lx, 0, lz, ID.bedrock);
-                    for (let y = 1; y <= h; y++) {
+                    set(lx, YMIN, lz, ID.bedrock);          // socle indestructible à Y_MIN
+                    for (let y = YMIN + 1; y <= h; y++) {   // le sous-sol descend jusqu'aux couches profondes
                         let id;
                         if (y === h) {
                             if (water) id = ID.sand;
@@ -257,6 +257,7 @@
                             else if (raw < 5) id = ID.sand;
                             else id = ID.grass;
                         } else if (y >= h - 2) id = ID.dirt;
+                        else if (y <= -56 && hash3(x >> 2, y >> 2, z >> 2, C.SEED + 900) < 0.22) id = ID.lava;   // Lava Depths
                         else id = this._oreAt(x, y, z) || ID.stone;
                         set(lx, y, lz, id);
                     }

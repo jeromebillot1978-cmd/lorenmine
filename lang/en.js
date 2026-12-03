@@ -137,6 +137,7 @@ LM_LANG.en = {
     'item.coins': 'coins',
     'msg.chestLoot': 'Chest opened: {items}',
     'msg.chestCreative': 'Chests give loot in Survival mode.',
+    'msg.lavaBurn': 'The lava burns you!',
     'shop.sellAll': 'Sell all for {n}',
     'shop.pickDesc': 'Mines faster · can mine {ore} (level {n})',
     'shop.owned': 'Owned',
