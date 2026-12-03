@@ -584,6 +584,10 @@ LM.game = {
         const drop = def.drop === undefined ? def.key : def.drop;
         if (def.ore) {
             this.stats.ores++;
+            const drop0 = def.drop || def.key;
+            this.stats.oreFound = this.stats.oreFound || {};
+            this.stats.oreFound[drop0] = (this.stats.oreFound[drop0] || 0) + 1;
+            LM.progress.bump(this, 'ores', 1);
             LM.audio.play('ore');
         } else LM.audio.play('break');
         if (drop) {
@@ -675,6 +679,11 @@ LM.game = {
         LM.audio.play('kill');
         if (this.mode !== 'survival') return;
         this.stats.kills++;
+        LM.progress.bump(this, 'kills', 1);
+        if (mob.boss) {
+            this.stats.bossKills = this.stats.bossKills || {};
+            this.stats.bossKills[mob.bossKey] = (this.stats.bossKills[mob.bossKey] || 0) + 1;
+        }
         const range = mob.boss ? LM.BOSSES[mob.bossKey].coins : t.coins;
         const coins = range[0] + Math.floor(Math.random() * (range[1] - range[0] + 1));
         this.addCoins(coins);
@@ -723,6 +732,15 @@ LM.game = {
     },
 
     // Comportements propres aux boss (invocations, etc.)
+    // Pub interstitielle espacée d'au moins 3 minutes, jamais pendant un menu ou après une mort
+    _midgameAd() {
+        if (this.mode !== 'survival' || this.dead || LM.ui.openPanel || !LM.platform.active) return;
+        const now = Date.now();
+        if (this._lastMidgameAd && now - this._lastMidgameAd < LM.CFG.MIDGAME_AD_DELAY * 1000) return;
+        this._lastMidgameAd = now;
+        LM.platform.midgame();
+    },
+
     _bossTick(dt) {
         if (this.bossCooldown > 0) {
             this.bossCooldown -= dt;
@@ -763,6 +781,7 @@ LM.game = {
         this.coins += n;
         this.stats.coinsEarned += n;
         LM.ui.updateCoins(this.coins);
+        if (this.mode === 'survival') LM.progress.checkAchievements(this);
         LM.audio.play('coin');
         this.questEvent('earn', null, n);
     },
@@ -884,6 +903,7 @@ LM.game = {
         const value = n * LM.ORES[key].price;
         delete this.inv[key];
         this.addCoins(value);
+        LM.progress.bump(this, 'sold', value);
         LM.audio.play('sell');
         this.questEvent('sell', key, 1);
         this._afterShop();
@@ -902,6 +922,7 @@ LM.game = {
         const total = double ? base * 2 : base;
         for (const k of LM.ORE_KEYS) delete this.inv[k];
         this.addCoins(total);
+        LM.progress.bump(this, 'sold', total);
         LM.audio.play('sell');
         LM.ui.toast(LM.t('msg.sold', { n: total }), 'gold');
         this.questEvent('sell', null, 1);
@@ -1044,6 +1065,8 @@ LM.game = {
             }
         } else if (!night && this.wasNight && this.mode === 'survival' && !this.dead) {
             this.stats.nights++;
+            LM.progress.checkAchievements(this);
+            this._midgameAd();      // au lever du jour : pub interstitielle, espacée
             LM.ui.toast(LM.t('msg.morning'), 'gold');
             this.questEvent('survive_night', null, 1);
         }

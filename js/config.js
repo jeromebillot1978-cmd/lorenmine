@@ -32,6 +32,7 @@ LM.CFG = {
     HOME_COOLDOWN: 45,       // s entre deux retours à la base
     FALL_SAFE_SPEED: 14.5,   // ~4 blocs de chute sans dégâts
     DAILY_COINS: 25,
+    MIDGAME_AD_DELAY: 180,   // secondes minimum entre deux pubs interstitielles
     START_HEALTH: 20,
     MAX_TORCH_LIGHTS: 6,
 };
