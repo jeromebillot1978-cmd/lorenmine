@@ -1470,14 +1470,16 @@ LM.game = {
     // HUD, MESSAGES, PARTICULES
     // =========================================================
     // Bonus de temps de jeu : compte à rebours visible, puis bouton à récupérer
-    _playBonusLeft() { return Math.max(0, LM.CFG.PLAY_BONUS_SEC - (this.stats.playTime || 0)); },
+    // Bonus à chaque connexion : le compteur repart de zéro à chaque chargement du jeu (non sauvegardé)
+    _playBonusLeft() { return Math.max(0, LM.CFG.PLAY_BONUS_SEC - (this._sessionPlay || 0)); },
 
     _checkPlayBonus(dt) {
+        this._sessionPlay = (this._sessionPlay || 0) + dt;
         this._bonusT = (this._bonusT || 0) - dt;
         if (this._bonusT > 0) return;
         this._bonusT = 0.5;
         this._renderPlayBonus();
-        if (this.stats.playBonus || this._bonusNotified) return;
+        if (this._bonusClaimed || this._bonusNotified) return;
         if (this._playBonusLeft() > 0) return;
         this._bonusNotified = true;
         LM.ui.toast(LM.t('bonus.ready'), 'gold');
@@ -1485,19 +1487,18 @@ LM.game = {
     },
 
     claimPlayBonus() {
-        if (this.stats.playBonus || this._playBonusLeft() > 0) return;
-        this.stats.playBonus = true;
+        if (this._bonusClaimed || this._playBonusLeft() > 0) return;
+        this._bonusClaimed = true;
         this.coins += LM.CFG.PLAY_BONUS_COINS;
         LM.audio.play('coin');
         LM.ui.toast(LM.t('msg.playBonus', { n: LM.CFG.PLAY_BONUS_COINS }), 'gold');
         this._renderPlayBonus();
-        this.saveGame();
     },
 
     _renderPlayBonus() {
         const el = document.getElementById('play-bonus');
         if (!el) return;
-        if (this.stats.playBonus) { el.hidden = true; return; }
+        if (this._bonusClaimed) { el.hidden = true; return; }
         el.hidden = false;
         const left = this._playBonusLeft();
         const ready = left <= 0;
