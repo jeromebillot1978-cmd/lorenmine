@@ -135,6 +135,7 @@ LM.game = {
         LM.entities.clear();
         this.bossQueue = [];
         this.bossCooldown = 0;
+        this._clearArena();
         this.mode = mode;
         this.settings.mode = mode;
         LM.save.saveSettings(this.settings);
@@ -729,6 +730,7 @@ LM.game = {
             LM.ui.toast(LM.t('boss.defeated', { n: coins }), 'gold');
             this._updateBossBar();
             this.bossCooldown = 8;   // pause avant le boss suivant de la file
+            this._clearArena();
         }
     },
 
@@ -760,7 +762,9 @@ LM.game = {
             const g = LM.world.groundAt(x, z);
             if (g === null) continue;
             this.bossQueue.shift();
-            LM.entities.spawnMonster(b.monster, x, g, z, { boss: true, key, hp: b.hp, scale: b.scale, damage: b.damage, speed: b.speed, tint: b.tint });
+            const boss = LM.entities.spawnMonster(b.monster, x, g, z, { boss: true, key, hp: b.hp, scale: b.scale, damage: b.damage, speed: b.speed, tint: b.tint });
+            boss.anchor = { x, z, r: b.arena || 16 };
+            this._setArena(x, g, z, boss.anchor.r);
             LM.ui.toast(LM.t('boss.warn', { name: LM.t('boss.' + key) }), 'warn');
             this._updateBossBar();
             return;
@@ -785,7 +789,8 @@ LM.game = {
             this._spawnNextBoss();
         }
         const boss = LM.entities.monsters.find(m => m.boss && !m.dead);
-        if (!boss) return;
+        if (!boss) { this._clearArena(); return; }
+        this._leashBoss(boss);
         const cfg = LM.BOSSES[boss.bossKey];
         if (!cfg.summon) return;
         boss.summonTimer = (boss.summonTimer === undefined ? cfg.summon.every : boss.summonTimer) - dt;
@@ -801,6 +806,34 @@ LM.game = {
             if (g === null || !LM.entities._free(x, g, z)) continue;
             LM.entities.spawnMonster(cfg.summon.monster, x, g, z);
         }
+    },
+
+    // Arène : anneau rouge au sol, le boss est ramené dans le cercle s'il s'en éloigne
+    _setArena(x, y, z, r) {
+        this._clearArena();
+        const ring = new THREE.Mesh(
+            new THREE.RingGeometry(r - 0.4, r, 64),
+            new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(x, y + 0.05, z);
+        LM.entities.scene.add(ring);
+        this._arenaRing = ring;
+    },
+
+    _clearArena() {
+        if (!this._arenaRing) return;
+        LM.entities.scene.remove(this._arenaRing);
+        this._arenaRing.geometry.dispose();
+        this._arenaRing.material.dispose();
+        this._arenaRing = null;
+    },
+
+    _leashBoss(boss) {
+        const a = boss.anchor;
+        if (!a) return;
+        const p = boss.group.position;
+        const dx = p.x - a.x, dz = p.z - a.z, d = Math.hypot(dx, dz);
+        if (d > a.r) { p.x = a.x + dx / d * a.r; p.z = a.z + dz / d * a.r; }
     },
 
     _updateBossBar() {
