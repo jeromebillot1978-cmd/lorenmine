@@ -683,6 +683,10 @@ LM.game = {
         LM.audio.play('hit');
         this._floatText('-' + w.damage, 'hit');
         this._wearWeapon();
+        if (mob.isAnimal) {
+            if (LM.entities.hitAnimal(mob, w.damage, LM.player.pos)) this._onAnimalKill(mob);
+            return;
+        }
         if (LM.entities.hitMonster(mob, w.damage, LM.player.pos)) this._onKill(mob);
         this._updateBossBar();
     },
@@ -710,6 +714,18 @@ LM.game = {
             this.weapon = Object.keys(this.weapons)[0] || null;
         }
         this._refreshHud();
+    },
+
+    _onAnimalKill(a) {
+        LM.audio.play('kill');
+        if (this.mode !== 'survival') return;
+        const range = LM.ANIMALS[a.type].coins;
+        const coins = Math.round((range[0] + Math.floor(Math.random() * (range[1] - range[0] + 1))) * this.eventMultiplier());
+        this.stats.kills++;
+        LM.progress.bump(this, 'kills', 1);
+        this.addCoins(coins);
+        this._floatText('+' + coins, 'coin');
+        this._saveSoon();
     },
 
     _onKill(mob) {

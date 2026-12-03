@@ -136,13 +136,15 @@ LM.MONSTERS = {
     skeleton: { color: 0xD8D8C8, size: 0.9, hp: 8,  damage: 2, speed: 2.0, coins: [2, 6],  weight: 25, sound: 320, wave: 'triangle' },
     spider:   { color: 0x2a2a2a, size: 0.7, hp: 6,  damage: 2, speed: 2.6, coins: [2, 5],  weight: 20, sound: 450, wave: 'square' },
     wolf:     { color: 0x606060, size: 0.7, hp: 7,  damage: 3, speed: 2.4, coins: [2, 6],  weight: 15, sound: 260, wave: 'sawtooth' },
+    bear:     { color: 0x5a3a22, size: 1.2, hp: 22, damage: 6, speed: 2.0, coins: [10, 16], weight: 12, sound: 200, wave: 'sawtooth' },
     golem:    { color: 0x707070, size: 1.3, hp: 25, damage: 6, speed: 1.0, coins: [8, 16], weight: 5,  sound: 120, wave: 'square', fromNight: 2 },
 };
 LM.ANIMALS = {
-    sheep:   { body: 0xF5F5F5, head: 0xE8E8E8, size: 0.7, sound: 600 },
-    cow:     { body: 0x6B4423, head: 0x8B5A2B, size: 0.8, sound: 400 },
-    pig:     { body: 0xF5A3A3, head: 0xF08080, size: 0.7, sound: 350 },
-    chicken: { body: 0xFFFFFF, head: 0xFFFFAA, size: 0.5, sound: 900 },
+    // Animaux de la ferme : on peut les attraper ; ils donnent des pièces (viande, laine, lait…)
+    sheep:   { body: 0xF5F5F5, head: 0xE8E8E8, size: 0.7, sound: 600, hp: 5, coins: [3, 6] },
+    cow:     { body: 0x6B4423, head: 0x8B5A2B, size: 0.8, sound: 400, hp: 8, coins: [4, 8] },
+    pig:     { body: 0xF5A3A3, head: 0xF08080, size: 0.7, sound: 350, hp: 6, coins: [3, 7] },
+    chicken: { body: 0xFFFFFF, head: 0xFFFFAA, size: 0.5, sound: 900, hp: 3, coins: [1, 3] },
 };
 
 // ------------------------------------------------------------

@@ -176,7 +176,7 @@ LM.entities = {
         }
         group.position.set(x, y, z);
         this.scene.add(group);
-        const a = { group, legs, type, vy: 0, dir: new THREE.Vector2(), timer: 1 + Math.random() * 3, walking: false, walk: 0, soundTimer: 6 + Math.random() * 12 };
+        const a = { group, legs, type, isAnimal: true, hp: t.hp, vy: 0, dir: new THREE.Vector2(), timer: 1 + Math.random() * 3, walking: false, walk: 0, soundTimer: 6 + Math.random() * 12 };
         this.animals.push(a);
         return a;
     },
@@ -350,10 +350,11 @@ LM.entities = {
     // Monstre visé devant la caméra (cône), le plus proche
     findTarget(origin, dir, range) {
         let best = null, bestDist = range;
-        for (const m of this.monsters) {
-            if (m.dead) continue;
+        const all = this.monsters.concat(this.animals);
+        for (const m of all) {
+            if (m.dead || m.remove) continue;
             const p = m.group.position;
-            const s = LM.MONSTERS[m.type].size;
+            const s = m.isAnimal ? LM.ANIMALS[m.type].size : LM.MONSTERS[m.type].size;
             const tx = p.x - origin.x, ty = p.y + s * 1.0 - origin.y, tz = p.z - origin.z;
             const d = Math.hypot(tx, ty, tz);
             if (d > bestDist) continue;
@@ -380,6 +381,19 @@ LM.entities = {
             m.hpSprite.visible = false;
             return true;
         }
+        return false;
+    },
+
+    // Animal de la ferme frappé : true s'il meurt (retiré à la prochaine mise à jour)
+    hitAnimal(a, damage, from) {
+        if (a.remove) return false;
+        a.hp -= damage;
+        if (from) {
+            const p = a.group.position;
+            const kx = p.x - from.x, kz = p.z - from.z, kl = Math.hypot(kx, kz) || 1;
+            this._move(a, kx / kl * 0.6, kz / kl * 0.6, 0);
+        }
+        if (a.hp <= 0) { a.remove = true; return true; }
         return false;
     },
 
