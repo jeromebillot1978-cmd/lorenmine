@@ -358,6 +358,18 @@ LM.ui = {
                 boost.addEventListener('click', () => g.boostMining());
                 box.appendChild(boost);
             }
+        } else if (this._shopTab === 'premium') {
+            if (!LM.platform.paymentsSupported) {
+                const note = document.createElement('p'); note.className = 'muted'; note.textContent = LM.t('pay.unavailable'); box.appendChild(note);
+            } else {
+                for (const id of Object.keys(LM.PRODUCTS)) {
+                    const pr = LM.PRODUCTS[id];
+                    const owned = pr.type === 'permanent' && (g.stats.vip || LM.platform.owns(id));
+                    const price = LM.platform.priceOf(id) || '—';
+                    const desc = pr.coins ? LM.t('prod.' + id + '.desc', { n: pr.coins }) : LM.t('prod.' + id + '.desc', { n: Math.round(pr.vipBonus * 100) });
+                    row(id, LM.t('prod.' + id), desc, owned ? LM.t('shop.owned') : price, !owned, () => g.buyProduct(id), owned);
+                }
+            }
         } else if (this._shopTab === 'craft') {
             for (const rc of LM.RECIPES) {
                 const cost = Object.keys(rc.inputs).map(k => rc.inputs[k] + ' ' + LM.t('item.' + k)).join(', ');
@@ -417,6 +429,10 @@ LM.ui = {
             const done = d && d.done[c.id];
             add(chal, LM.t('chal.' + c.id) + ' (+' + c.reward + ')', done ? LM.t('goals.done') : Math.min(cur, c.target) + ' / ' + c.target);
         }
+        const { ev, st } = LM.progress.currentEvent(g);
+        add(chal, LM.t('evt.' + ev.id), (st.done ? LM.t('goals.done') : Math.min(st.p, ev.target) + ' / ' + ev.target));
+        const badges = Object.keys(g.stats.badges || {}).map(b => LM.t('badge.' + b));
+        add(ach, LM.t('goals.badges'), badges.length ? badges.join(', ') : LM.t('goals.none'));
         const got = g.stats.achv || {};
         for (const a of LM.ACHIEVEMENTS) {
             add(ach, LM.t('ach.' + a.id) + ' — ' + LM.t('achd.' + a.id), got[a.id] ? LM.t('goals.done') : LM.t('goals.locked'));

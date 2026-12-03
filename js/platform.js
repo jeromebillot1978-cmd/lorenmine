@@ -35,6 +35,7 @@ LM.platform = {
             this.env = 'playgama';
             this.locale = (navigator.language || 'en').slice(0, 2);
             this._listenAds();
+            this._initPayments();
             this._syncFromCloud();
             this._signalReady();
         } catch (e) {
@@ -124,6 +125,45 @@ LM.platform = {
     },
     midgame() { return this.requestAd('midgame'); },
     rewarded() { return this.requestAd('rewarded'); },
+
+    // --------- Achats in-app ---------
+    // Actifs seulement si Playgama les propose pour ce jeu (bridge.payments.isSupported).
+    paymentsSupported: false,
+    catalog: [],            // [{ id, price, ... }] renvoyé par la plateforme
+    owned: {},              // achats permanents déjà possédés { id: true }
+
+    _initPayments() {
+        const pay = this.bridge.payments;
+        if (!pay || !pay.isSupported) return;
+        this.paymentsSupported = true;
+        try {
+            pay.getCatalog().then((items) => { this.catalog = items || []; }).catch(() => {});
+            pay.getPurchases().then((list) => {
+                for (const p of list || []) if (LM.PRODUCTS[p.id] && LM.PRODUCTS[p.id].type === 'permanent') this.owned[p.id] = true;
+            }).catch(() => {});
+        } catch (e) { this.paymentsSupported = false; }
+    },
+
+    priceOf(id) {
+        const it = this.catalog.find(x => x.id === id);
+        return it ? it.price : null;
+    },
+
+    // Renvoie true si l'achat est effectué (la récompense est donnée par le jeu)
+    async purchase(id) {
+        if (!this.paymentsSupported) return false;
+        try {
+            await this.bridge.payments.purchase(id);
+            if (LM.PRODUCTS[id].type === 'consumable') {
+                try { await this.bridge.payments.consumePurchase(id); } catch (e) { /* déjà consommé */ }
+            } else this.owned[id] = true;
+            return true;
+        } catch (e) {
+            return false;
+        }
+    },
+
+    owns(id) { return !!this.owned[id]; },
 
     // Le « game_ready » aide la plateforme à savoir que le jeu est jouable
     _signalReady() {

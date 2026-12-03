@@ -606,6 +606,12 @@ LM.game = {
             this.stats.oreFound = this.stats.oreFound || {};
             this.stats.oreFound[drop0] = (this.stats.oreFound[drop0] || 0) + 1;
             LM.progress.bump(this, 'ores', 1);
+            LM.progress.eventBump(this, 'ore:' + drop0, 1);
+            const ev = LM.progress.currentEvent(this).ev;
+            if (ev.bonusOre && Math.random() < ev.bonusChance) {
+                this.addItem(ev.bonusOre, 1);
+                this._floatText('+1 ' + LM.t('item.' + ev.bonusOre), 'loot');
+            }
             LM.audio.play('ore');
         } else LM.audio.play('break');
         if (drop) {
@@ -735,7 +741,9 @@ LM.game = {
         if (this.mode !== 'survival') return;
         this.stats.kills++;
         LM.progress.bump(this, 'kills', 1);
+        LM.progress.eventBump(this, 'kill', 1);
         if (mob.boss) {
+            LM.progress.eventBump(this, 'boss', 1);
             this.stats.bossKills = this.stats.bossKills || {};
             this.stats.bossKills[mob.bossKey] = (this.stats.bossKills[mob.bossKey] || 0) + 1;
         }
@@ -802,7 +810,24 @@ LM.game = {
     // Événement du week-end : pièces ×1,5 sur les monstres et les ventes (samedi et dimanche)
     eventMultiplier() {
         const day = new Date().getDay();
-        return (day === 0 || day === 6) ? 1.5 : 1;
+        let m = (day === 0 || day === 6) ? 1.5 : 1;
+        m *= LM.progress.currentEvent(this).ev.coinMul || 1;     // événement de la semaine
+        if (this.stats.vip || LM.platform.owns('vip_pass')) m *= 1 + LM.PRODUCTS.vip_pass.vipBonus;   // Pass VIP (achat unique)
+        return m;
+    },
+
+    // Achat in-app : donne la récompense une fois la transaction validée par la plateforme
+    async buyProduct(id) {
+        if (this.mode !== 'survival' || !LM.platform.paymentsSupported) return;
+        if (LM.PRODUCTS[id].type === 'permanent' && (this.stats.vip || LM.platform.owns(id))) return;
+        const ok = await LM.platform.purchase(id);
+        if (!ok) { LM.ui.toast(LM.t('pay.failed'), 'warn'); return; }
+        if (LM.PRODUCTS[id].coins) this.addCoins(LM.PRODUCTS[id].coins);
+        if (id === 'vip_pass') this.stats.vip = true;
+        LM.audio.play('buy');
+        LM.ui.toast(LM.t('pay.thanks'), 'gold');
+        this._refreshHud();
+        this._saveSoon();
     },
 
     buyCompanion() {

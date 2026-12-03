@@ -29,6 +29,37 @@ LM.CHALLENGES = [
 LM.progress = {
     _today() { return new Date().toISOString().slice(0, 10); },
 
+    // Semaine en cours (lundi = début) et événement associé
+    _weekKey() {
+        const d = new Date();
+        const day = (d.getDay() + 6) % 7;           // lundi = 0
+        const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day);
+        return monday.toISOString().slice(0, 10);
+    },
+    currentEvent(game) {
+        const week = this._weekKey();
+        const idx = Math.floor(new Date(week).getTime() / 604800000) % LM.EVENTS.length;
+        const ev = LM.EVENTS[((idx % LM.EVENTS.length) + LM.EVENTS.length) % LM.EVENTS.length];
+        const s = game.stats;
+        if (!s.evt || s.evt.week !== week || s.evt.id !== ev.id) s.evt = { week, id: ev.id, p: 0, done: false };
+        return { ev, st: s.evt };
+    },
+
+    // Progression de l'événement de la semaine ; metric = 'ore:<clé>' | 'kill' | 'boss'
+    eventBump(game, metric, n) {
+        if (game.mode !== 'survival') return;
+        const { ev, st } = this.currentEvent(game);
+        if (st.done || ev.metric !== metric) return;
+        st.p += n;
+        if (st.p < ev.target) return;
+        st.done = true;
+        game.addCoins(ev.reward.coins);
+        game.stats.badges = game.stats.badges || {};
+        game.stats.badges[ev.reward.badge] = true;
+        LM.ui.toast(LM.t('evt.done', { name: LM.t('evt.' + ev.id) }), 'gold');
+    },
+
+
     _daily(game) {
         const s = game.stats;
         const today = this._today();

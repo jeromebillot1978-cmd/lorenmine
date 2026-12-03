@@ -177,6 +177,28 @@ LM.CHEST_LOOT = [
 LM.COMPANION = { price: 150, damage: 2, cooldown: 1.2, range: 3.2, scale: 0.6 };
 
 // ------------------------------------------------------------
+// ÉVÉNEMENTS HEBDOMADAIRES (Phase 3) : un par semaine, en rotation.
+// Objectif à atteindre pendant la semaine -> pièces + badge exclusif (jamais vendu).
+// metric : ore:<clé> (minerai trouvé), kill (monstre vaincu), boss (boss vaincu)
+// bonusOre / bonusChance : minerai bonus à chaque minerai trouvé ; coinMul : pièces des monstres
+// ------------------------------------------------------------
+LM.EVENTS = [
+    { id: 'ruby_week',     metric: 'ore:ruby',     target: 20, bonusOre: 'ruby', bonusChance: 0.3, coinMul: 1, reward: { coins: 150, badge: 'badge_ruby' } },
+    { id: 'monster_week',  metric: 'kill',         target: 30, coinMul: 2, reward: { coins: 150, badge: 'badge_hunter' } },
+    { id: 'lorenite_week', metric: 'ore:lorenite', target: 3,  bonusOre: 'diamond', bonusChance: 0.2, coinMul: 1, reward: { coins: 300, badge: 'badge_lorenite' } },
+    { id: 'boss_week',     metric: 'boss',         target: 2,  coinMul: 1.5, reward: { coins: 250, badge: 'badge_boss' } },
+];
+
+// ------------------------------------------------------------
+// PRODUITS (achats in-app Playgama). Les identifiants doivent exister dans le tableau de bord Playgama.
+// consumable : rechargeable (consommé après livraison) ; permanent : achat unique
+// ------------------------------------------------------------
+LM.PRODUCTS = {
+    coins_500: { type: 'consumable', coins: 500 },
+    vip_pass:  { type: 'permanent', vipBonus: 0.25 },
+};
+
+// ------------------------------------------------------------
 // BOSS (Phase 2) — apparaissent la nuit, tous les `everyNights` nuits à partir de `fromNight`
 // Stone Golem en premier ; Spider Queen et Magma King à venir.
 // ------------------------------------------------------------
