@@ -362,7 +362,7 @@ body.touch #hotbar { gap: 4px; padding: 4px; }
 #btn-eat { display: flex; align-items: center; gap: 4px; width: auto; padding: 0 8px; }
 #btn-eat img { width: 22px; height: 22px; image-rendering: pixelated; }
 #btn-eat[hidden] { display: none !important; }
-#play-bonus { cursor: pointer; font: inherit; color: inherit; text-align: left; }
+#play-bonus { position: absolute; top: calc(var(--gap) + var(--safe-t) + 78px); left: calc(var(--gap) + var(--safe-l)); width: 320px; max-width: 42vw; padding: 6px 12px; font-size: 13px; cursor: pointer; font: inherit; color: inherit; text-align: left; }
 #play-bonus[hidden] { display: none !important; }
 #play-bonus.ready { border-color: #ffd34d; box-shadow: 0 0 12px rgba(255, 211, 77, 0.6); animation: bonusPulse 1.2s ease-in-out infinite; }
 @keyframes bonusPulse { 50% { box-shadow: 0 0 22px rgba(255, 211, 77, 0.95); } }

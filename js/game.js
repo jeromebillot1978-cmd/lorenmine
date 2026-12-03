@@ -89,6 +89,7 @@ LM.game = {
         this.scene.background = new THREE.Color(0x87CEEB);
         this.scene.fog = new THREE.Fog(0x87CEEB, 40, 96);
         this._buildSky();
+        this._buildBirds();
         this.camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 400);
         this.camera.rotation.order = 'YXZ';
         // Lumières
@@ -1396,6 +1397,60 @@ LM.game = {
         this.scene.add(this.clouds);
     },
 
+    // Oiseaux qui tournent autour du joueur ; yeux rouges la nuit
+    _buildBirds() {
+        this._birdEyeMat = new THREE.MeshBasicMaterial({ color: 0x111111, fog: false });
+        const bodyMat = new THREE.MeshLambertMaterial({ color: 0x2a2a33 });
+        const wingMat = new THREE.MeshLambertMaterial({ color: 0x1c1c24, side: THREE.DoubleSide });
+        const bodyG = new THREE.BoxGeometry(0.5, 0.35, 0.9);
+        const headG = new THREE.BoxGeometry(0.32, 0.3, 0.3);
+        const wingG = new THREE.BoxGeometry(1.1, 0.05, 0.45);
+        const eyeG = new THREE.BoxGeometry(0.16, 0.16, 0.12);
+        this.birds = new THREE.Group();
+        this._birds = [];
+        for (let i = 0; i < 12; i++) {
+            const g = new THREE.Group();
+            g.add(new THREE.Mesh(bodyG, bodyMat));
+            const head = new THREE.Mesh(headG, bodyMat);
+            head.position.set(0, 0.1, 0.55);
+            g.add(head);
+            for (const ex of [-0.13, 0.13]) {
+                const eye = new THREE.Mesh(eyeG, this._birdEyeMat);
+                eye.position.set(ex, 0.12, 0.74);
+                g.add(eye);
+            }
+            const pl = new THREE.Group(), pr = new THREE.Group();
+            pl.position.set(-0.25, 0.1, 0); pr.position.set(0.25, 0.1, 0);
+            const wl = new THREE.Mesh(wingG, wingMat); wl.position.x = -0.55;
+            const wr = new THREE.Mesh(wingG, wingMat); wr.position.x = 0.55;
+            pl.add(wl); pr.add(wr);
+            g.add(pl, pr);
+            g.scale.setScalar(1.3 + Math.random() * 0.3);
+            this.birds.add(g);
+            this._birds.push({ g, pl, pr, a: Math.random() * Math.PI * 2, r: 22 + Math.random() * 40, y: 6 + Math.random() * 12, sp: 0.2 + Math.random() * 0.25, dir: Math.random() < 0.5 ? 1 : -1, ph: Math.random() * 10 });
+        }
+        this.scene.add(this.birds);
+    },
+
+    _updateBirds(dt, P, day) {
+        this._birdT = (this._birdT || 0) + dt;
+        const t = this._birdT;
+        // Yeux : noirs le jour, rouges et qui pulsent la nuit
+        const night = Math.max(0, Math.min(1, 1 - day * 2));
+        const pulse = 0.85 + 0.15 * Math.sin(t * 3);
+        this._birdEyeMat.color.setRGB(0.07 + night * pulse * 0.93, 0.07 * (1 - night), 0.07 * (1 - night));
+        this.birds.visible = this.weather !== 'storm';
+        for (const b of this._birds) {
+            b.a += b.sp * b.dir * dt;
+            b.g.position.set(P.x + Math.cos(b.a) * b.r, P.y + b.y + Math.sin(t * 0.8 + b.ph) * 1.2, P.z + Math.sin(b.a) * b.r);
+            // Orientation : le bec suit la tangente du cercle
+            b.g.rotation.y = b.dir > 0 ? -b.a : Math.PI - b.a;
+            const flap = Math.sin(t * 10 + b.ph) * 0.7;
+            b.pl.rotation.z = flap;
+            b.pr.rotation.z = -flap;
+        }
+    },
+
     _updateSkyDome(horizon, P, dt) {
         this.skyDome.position.copy(P);
         const top = this._zenith || (this._zenith = new THREE.Color());
@@ -1444,6 +1499,7 @@ LM.game = {
         this.scene.background.copy(sky);
         this.scene.fog.color.copy(sky);
         this._updateSkyDome(sky, P, dt);
+        this._updateBirds(dt, P, day);
         // Pluie autour du joueur
         this.rain.visible = this.weather !== 'clear';
         if (this.rain.visible) {
