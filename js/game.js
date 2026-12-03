@@ -509,6 +509,7 @@ LM.game = {
         else if (recipe.out === 'arrow') { this.ammo += recipe.qty; label = 'arrow'; }
         else { this.addItem(recipe.out, recipe.qty); label = recipe.out; }
         this.stats.crafted = (this.stats.crafted || 0) + 1;
+        this.questEvent('craft', recipe.id, 1);
         LM.progress.checkAchievements(this);
         LM.audio.play('pickup');
         LM.ui.toast(LM.t('msg.crafted', { n: recipe.qty || 1, item: LM.t('item.' + label) }), 'gold');
@@ -684,6 +685,7 @@ LM.game = {
                 this._floatText('+1 ' + LM.t('item.' + ev.bonusOre), 'loot');
             }
             LM.audio.play('ore');
+            this._combo();
         } else LM.audio.play('break');
         if (drop) {
             const got = this.addItem(drop, 1);
@@ -915,9 +917,74 @@ LM.game = {
             LM.ui.toast(LM.t('boss.defeated', { n: coins }), 'gold');
             this._updateBossBar();
             this.stats.bonusChest = (this.stats.bonusChest || 0) + 1;
+            this.questEvent('boss', null, 1);
             this.bossCooldown = 8;   // pause avant le boss suivant de la file
             this._clearArena();
         }
+    },
+
+
+    // Annonce, au lever du jour, le boss de la nuit suivante (objectif visible à l'avance)
+    _announceBoss() {
+        const n = this.nightCount + 1;
+        for (const key of Object.keys(LM.BOSSES)) {
+            const b = LM.BOSSES[key];
+            if (n >= b.fromNight && (n - b.fromNight) % b.everyNights === 0) {
+                setTimeout(() => LM.ui.toast(LM.t('boss.tomorrow', { name: LM.t('boss.' + key) }), 'warn'), 2500);
+                return;
+            }
+        }
+    },
+
+    // Combo : des minerais enchaînés à moins de COMBO_WINDOW s rapportent des pièces en plus
+    _combo() {
+        const now = this.time;
+        this._comboN = now - (this._comboT || -99) <= LM.CFG.COMBO_WINDOW ? (this._comboN || 1) + 1 : 1;
+        this._comboT = now;
+        if (this._comboN < 2) return;
+        const bonus = Math.min(this._comboN - 1, LM.CFG.COMBO_MAX);
+        this.addCoins(bonus);
+        this._floatText(LM.t('combo', { n: this._comboN, c: bonus }), 'coin');
+        LM.audio.play('coin');
+    },
+
+    // Flèche de guidage : vers le minerai demandé par la quête, ou vers la base pour vendre ou acheter
+    _updateGuide() {
+        const el = document.getElementById('quest-arrow');
+        if (!el) return;
+        const P = LM.player;
+        let tx = null, ty = 0, tz = 0;
+        const q = this.currentQuest();
+        if (this.mode === 'survival' && q && !this.dead) {
+            if ((q.type === 'sell' || q.type === 'buy') && !this.nearBase()) {
+                tx = LM.world.base.x; ty = P.pos.y; tz = LM.world.base.z;
+            } else if (q.type === 'mine' && q.targets && q.targets.every(k => LM.BLOCKS[LM.BLOCK_ID[k]] && LM.BLOCKS[LM.BLOCK_ID[k]].ore)) {
+                // minerai le plus proche dans un rayon de 20 blocs (recherche limitée, une fois par seconde)
+                const ids = new Set(q.targets.map(k => LM.BLOCK_ID[k]));
+                const px = Math.floor(P.pos.x), py = Math.floor(P.pos.y), pz = Math.floor(P.pos.z);
+                let best = Infinity;
+                for (let dy = -14; dy <= 6; dy++) for (let dx = -20; dx <= 20; dx++) for (let dz = -20; dz <= 20; dz++) {
+                    const d2 = dx * dx + dz * dz + dy * dy * 1.5;
+                    if (d2 >= best) continue;
+                    if (ids.has(LM.world.get(px + dx, py + dy, pz + dz))) { best = d2; tx = px + dx + 0.5; ty = py + dy + 0.5; tz = pz + dz + 0.5; }
+                }
+            }
+        }
+        if (tx === null) { el.hidden = true; this._guide = null; return; }
+        const dist = Math.hypot(tx - P.pos.x, tz - P.pos.z);
+        if (dist < 2.5 && Math.abs(ty - P.pos.y) < 3) { el.hidden = true; this._guide = null; return; }
+        this._guide = { x: tx, y: ty, z: tz };
+        el.hidden = false;
+        const dyTxt = ty < P.pos.y - 3 ? ' · ' + LM.t('arrow.below') : ty > P.pos.y + 4 ? ' · ' + LM.t('arrow.above') : '';
+        document.getElementById('quest-arrow-txt').textContent = Math.round(Math.hypot(tx - P.pos.x, ty - P.pos.y, tz - P.pos.z)) + ' m' + dyTxt;
+    },
+    // Rotation de la flèche à chaque image (suit la caméra)
+    _orientGuide() {
+        if (!this._guide) return;
+        const P = LM.player, g = this._guide;
+        const target = Math.atan2(-(g.x - P.pos.x), -(g.z - P.pos.z));
+        const rel = target - P.yaw;
+        document.getElementById('quest-arrow-ico').style.transform = 'rotate(' + (-rel) + 'rad)';
     },
 
     // Boss : les boss dus cette nuit sont mis en file, puis apparaissent un par un
@@ -1376,6 +1443,12 @@ LM.game = {
         if (this.mode !== 'survival') { card.classList.add('hidden'); return; }
         card.classList.remove('hidden');
         const q = this.currentQuest();
+        if (!q) {
+            // Toutes les quêtes finies : le prochain défi du jour reste affiché (objectif toujours visible)
+            const d = LM.progress._daily(this);
+            const c = LM.progress.todays(this).find(x => !d.done[x.id]);
+            if (c) { LM.ui.renderDaily(c, d[c.metric] || 0); return; }
+        }
         LM.ui.renderQuest(q, this.questProgress, false);
         // Guidage vers la base quand la quête s'y passe
         if (q && (q.type === 'sell' || q.type === 'buy') && !this.nearBase()) {
@@ -1391,7 +1464,9 @@ LM.game = {
     setTime(t) { this.dayTime = ((t % 1) + 1) % 1; this.wasNight = this.isNight(); this._saveSoon(); },
 
     _updateTime(dt) {
-        if (this.cycleAuto || this.mode === 'survival') this.dayTime = (this.dayTime + dt / LM.CFG.DAY_LENGTH) % 1;
+        // La toute première journée d'un nouveau joueur passe moins vite : le temps de comprendre la base avant la nuit
+        const firstDay = this.mode === 'survival' && !this.stats.nights && !this.nightCount && !this.isNight();
+        if (this.cycleAuto || this.mode === 'survival') this.dayTime = (this.dayTime + dt * (firstDay ? LM.CFG.FIRST_DAY_RATE : 1) / LM.CFG.DAY_LENGTH) % 1;
         const night = this.isNight();
         if (night && !this.wasNight) {
             this.nightCount++;
@@ -1404,6 +1479,7 @@ LM.game = {
             LM.progress.checkAchievements(this);
             this._midgameAd();      // au lever du jour : pub interstitielle, espacée
             LM.ui.toast(LM.t('msg.morning'), 'gold');
+            this._announceBoss();
             this.questEvent('survive_night', null, 1);
         }
         this.wasNight = night;
@@ -1758,6 +1834,9 @@ LM.game = {
             LM.ui.prompt(!useful ? '' : this.touchMode ? LM.t('prompt.tradeTouch') : LM.t('prompt.trade', { key: LM.ui.keyLabel('KeyB') }));
             this._questT -= dt;
             if (this._questT <= 0) { this._questT = 0.5; this.refreshQuest(); }
+            this._guideT = (this._guideT || 0) - dt;
+            if (this._guideT <= 0) { this._guideT = 1; this._updateGuide(); }
+            this._orientGuide();
             // Sauvegarde automatique
             this._saveTimer -= dt;
             if (this._saveTimer <= 0) { this._saveTimer = 15; this.saveGame(); }

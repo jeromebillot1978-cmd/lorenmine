@@ -428,6 +428,12 @@ body.touch #hotbar { gap: 4px; padding: 4px; }
     body.touch #play-bonus { top: calc(132px + var(--safe-t)); width: auto; max-width: calc(100vw - 84px - 6px - 3 * var(--gap)); }
     body.touch #status-row { top: calc(172px + var(--safe-t)); }
 }
+/* Flèche de guidage vers l'objectif de la quête */
+#quest-arrow { position: absolute; left: 50%; top: calc(50% - 92px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; z-index: 4; color: var(--gold); text-shadow: 0 1px 3px #000; font-weight: 700; font-size: 13px; }
+#quest-arrow[hidden] { display: none !important; }
+#quest-arrow-ico { display: block; width: 34px; height: 34px; filter: drop-shadow(0 1px 3px rgba(0,0,0,.8)); transition: transform .08s linear; }
+#quest-arrow-ico svg { width: 100%; height: 100%; display: block; }
+
 /* Démarrage : rien n'est affiché avant l'initialisation du SDK Playgama */
 body.booting > * { display: none !important; }
 /* Bouton son du HUD */

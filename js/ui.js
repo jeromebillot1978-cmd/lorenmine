@@ -265,6 +265,14 @@ LM.ui = {
         this.$('quest-text').textContent = LM.t('quest.' + q.id, { n: q.count }) + '  ' + Math.min(progress, q.count) + '/' + q.count;
         this.$('quest-fill').style.width = Math.min(100, progress / q.count * 100) + '%';
     },
+    renderDaily(c, cur) {
+        const card = this.$('quest-card');
+        card.classList.remove('complete');
+        this.$('quest-icon').src = LM.tex.icon('coin');
+        this.$('quest-title').textContent = LM.t('quest.daily');
+        this.$('quest-text').textContent = LM.t('chal.' + c.id) + '  ' + Math.min(cur, c.target) + '/' + c.target;
+        this.$('quest-fill').style.width = Math.min(100, cur / c.target * 100) + '%';
+    },
     pulseQuest() { const c = this.$('quest-card'); c.classList.remove('pulse'); void c.offsetWidth; c.classList.add('pulse'); },
 
     // ---------------- Sac ----------------

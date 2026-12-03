@@ -24,7 +24,10 @@ LM.CFG = {
     DAY_LENGTH: 360,         // cycle complet en secondes (6 min : ~3,5 min de jour, ~2,4 min de nuit)
     NIGHT_START: 0.8,        // fraction du cycle où la nuit commence
     NIGHT_END: 0.2,
-    START_TIME: 0.32,        // matinée : environ 3 minutes avant la première nuit
+    START_TIME: 0.24,        // matinée ; la toute première journée passe moins vite (FIRST_DAY_RATE) : environ 5 minutes avant la première nuit
+    FIRST_DAY_RATE: 0.6,
+    COMBO_WINDOW: 4,         // s entre deux minerais pour enchaîner un combo
+    COMBO_MAX: 5,
     BASE_SAFE_RADIUS: 14,    // aucun monstre près du comptoir
     TRADE_RADIUS: 5,         // distance pour ouvrir la boutique
     REGEN_DELAY: 6,          // s sans dégâts avant régénération
@@ -195,7 +198,7 @@ LM.CHEST_LOOT = [
 // ------------------------------------------------------------
 // COMPAGNON (Phase 3) : golem de poche qui suit le joueur et frappe les monstres proches
 // ------------------------------------------------------------
-LM.COMPANION = { price: 150, damage: 2, cooldown: 1.2, range: 3.2, scale: 0.6 };
+LM.COMPANION = { price: 60, damage: 2, cooldown: 1.2, range: 3.2, scale: 0.6 };
 
 // ------------------------------------------------------------
 // ÉVÉNEMENTS HEBDOMADAIRES (Phase 3) : un par semaine, en rotation.
@@ -275,6 +278,14 @@ LM.QUESTS = [
     { id: 'q_ipick',  type: 'buy',   target: 'iron_pickaxe',     count: 1,  reward: { coins: 20 } },
     { id: 'q_gold',   type: 'mine',  targets: ['gold_ore'],      count: 5,  reward: { coins: 60 } },
     { id: 'q_rich',   type: 'earn',  count: 500,                 reward: { coins: 100 } },
+    // Suite de l'aventure : craft, couches profondes, boss, Lorenite
+    { id: 'q_bench',  type: 'craft', target: 'workbench',        count: 1,  reward: { coins: 20 } },
+    { id: 'q_ruby',   type: 'mine',  targets: ['ruby_ore'],      count: 3,  reward: { coins: 80 } },
+    { id: 'q_gpick',  type: 'buy',   target: 'gold_pickaxe',     count: 1,  reward: { coins: 50 } },
+    { id: 'q_boss',   type: 'boss',                              count: 1,  reward: { coins: 150 } },
+    { id: 'q_diamond',type: 'mine',  targets: ['diamond_ore'],   count: 3,  reward: { coins: 200 } },
+    { id: 'q_dpick',  type: 'buy',   target: 'diamond_pickaxe',  count: 1,  reward: { coins: 150 } },
+    { id: 'q_lorenite', type: 'mine', targets: ['lorenite_ore'], count: 1,  reward: { coins: 300 } },
 ];
 
 // ------------------------------------------------------------
