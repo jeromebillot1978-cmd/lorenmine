@@ -93,6 +93,11 @@ LM.BLOCKS.forEach((b, i) => { if (b) { b.id = i; LM.BLOCK_ID[b.key] = i; } });
 
 // Les 12 blocs d'origine du jeu (ordre de la barre d'objets en mode Creative)
 LM.CREATIVE_BLOCKS = ['dirt', 'grass', 'stone', 'rock', 'sand', 'snow', 'oak_wood', 'planks', 'glass', 'leaves', 'torch', 'bricks'];
+// 2.3 — Mode Créatif : blocs supplémentaires débloqués toutes les 2 minutes de construction
+// (Réclamer = 1 bloc, pub récompensée = 2 blocs). Débloqués pour toujours (sauvegarde créative).
+LM.CREATIVE_UNLOCKS = ['mossy_bricks', 'apple_leaves', 'basalt', 'crystal_block', 'obsidian', 'chest', 'cactus', 'workbench', 'furnace',
+    'coal_ore', 'copper_ore', 'iron_ore', 'gold_ore', 'ruby_ore', 'diamond_ore', 'lorenite_ore', 'toxic_rock', 'lava'];
+LM.CREATIVE_UNLOCK_EVERY = 120;
 
 // ------------------------------------------------------------
 // MINERAIS (objets vendables) — prix de revente en pièces

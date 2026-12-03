@@ -511,4 +511,12 @@ LM_LANG.fr = {
     'danger.bolt': 'Frappé par la foudre !',
     'stats.life': 'Vie en cours',
     'stats.bestLife': 'Record de survie',
+    'item.lava': 'Lave',
+    'item.obsidian': 'Obsidienne',
+    'reward.creative': 'Nouveau bloc de construction',
+    'reward.withAd': '+ avec la pub',
+    'reward.unlocked': 'Débloqué en Créatif : {r} !',
+    'bonus.creative': 'Nouveau bloc dans {t} · {n}/{total} débloqués',
+    'bonus.creativeReady': 'Nouveau bloc prêt ! Touche ici pour le débloquer.',
+    'bonus.creativeReadyPc': 'Nouveau bloc prêt !',
 };

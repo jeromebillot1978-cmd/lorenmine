@@ -220,6 +220,8 @@ LM.game = {
         this.questProgress = 0;
         this.stats = { mined: 0, ores: 0, placed: 0, kills: 0, coinsEarned: 0, nights: 0, deaths: 0, playTime: 0, crafted: 0, chests: 0, animals: 0, maxDepth: 0, life: { t: 0, kills: 0, ores: 0 } };
         Object.assign(this, LM.camp.defaults());       // camp, buildings, mineraiDex, collectionProgress
+        this.creativeUnlocks = [];
+        this._creaT = 0;
         this.dayTime = LM.CFG.START_TIME;
         this.cycleAuto = true;
         this.weather = 'clear';
@@ -258,6 +260,8 @@ LM.game = {
             this.health = num(d.health, max);
             if (this.health <= 0 || this.health > max) this.health = max;     // plus de partie à 0 PV
         } else {
+            // 2.3 : blocs débloqués en Créatif (clé absente des anciennes sauvegardes → aucun)
+            this.creativeUnlocks = Array.isArray(d.creativeUnlocks) ? d.creativeUnlocks.filter(k => LM.CREATIVE_UNLOCKS.includes(k)) : [];
             this.selected = d.selected && LM.BLOCK_ID[d.selected] ? d.selected : 'dirt';
             this.weapon = d.weapon && LM.WEAPONS[d.weapon] ? d.weapon : 'wood_sword';
             LM.player.flying = d.flying !== undefined ? !!d.flying : true;
@@ -280,7 +284,7 @@ LM.game = {
     _serialize() {
         const P = LM.player;
         const base = { v: 1, pos: [P.pos.x, P.pos.y, P.pos.z], yaw: P.yaw, pitch: P.pitch, dayTime: this.dayTime, cycleAuto: this.cycleAuto, weather: this.weather, selected: this.selected, weapon: this.weapon };
-        if (this.mode === 'creative') return Object.assign(base, { flying: P.flying });
+        if (this.mode === 'creative') return Object.assign(base, { flying: P.flying, creativeUnlocks: this.creativeUnlocks || [] });
         return Object.assign(base, {
             coins: this.coins, health: this.dead ? this.maxHealth() : this.health, healthLevel: this.healthLevel,
             backpack: this.backpack, pickaxe: this.pickaxe, inv: this.inv, mats: this.mats, armor: this.armor, weapons: this.weapons, ammo: this.ammo,
@@ -476,7 +480,7 @@ LM.game = {
     weaponDef() { return this.weapon ? LM.WEAPONS[this.weapon] : LM.FIST; },
 
     hotbarItems() {
-        if (this.mode === 'creative') return LM.CREATIVE_BLOCKS.slice();
+        if (this.mode === 'creative') return (this.creativeUnlocks || []).slice(-3).reverse().concat(LM.CREATIVE_BLOCKS, (this.creativeUnlocks || []).slice(0, -3));   // les 3 derniers blocs débloqués en premier
         return LM.CREATIVE_BLOCKS.filter(k => this.inv[k] > 0);
     },
 
@@ -1813,9 +1817,38 @@ LM.game = {
         this._renderPlayBonus();
     },
     claimPlayBonus() { if (LM.rewards.current) LM.rewards.claim(false); },
+    // 2.3 — Créatif : toutes les 2 minutes, un nouveau bloc à débloquer (Réclamer = 1, pub récompensée = 2)
+    _creativeLeft() { return this.creativeUnlocks.length >= LM.CREATIVE_UNLOCKS.length ? null : LM.rewards.current ? 0 : Math.max(0, LM.CREATIVE_UNLOCK_EVERY - this._creaT); },
+    _creativeReward(dt) {
+        LM.rewards.tick(dt);
+        const next = LM.CREATIVE_UNLOCKS.filter(k => !this.creativeUnlocks.includes(k));
+        if (!next.length || LM.rewards.current) return;
+        this._creaT += dt;
+        if (this._creaT < LM.CREATIVE_UNLOCK_EVERY) return;
+        this._creaT = 0;
+        LM.rewards.offer({ kind: 'creative', title: LM.t('reward.creative'), unlock: next.slice(0, 2), placement: 'creative_unlock' });
+    },
+    unlockCreative(list) {
+        for (const k of list) if (!this.creativeUnlocks.includes(k)) this.creativeUnlocks.push(k);
+        if (list.length) this.selected = list[list.length - 1];      // le nouveau bloc est tout de suite en main
+        LM.ui.renderHotbar();
+        if (LM.ui.isOpen('panel-bag')) LM.ui.renderBag();
+        this.saveGame();
+    },
     _renderPlayBonus() {
         const el = document.getElementById('play-bonus');
         if (!el) return;
+        if (this.mode === 'creative') {
+            const left = this._creativeLeft();
+            el.hidden = left === null;
+            if (left === null) return;
+            const ready = !!LM.rewards.current;
+            el.classList.toggle('ready', ready);
+            const t = Math.ceil(left), keys = this.touchMode ? '' : ' ' + LM.t('bonus.keys', { v: LM.ui.keyLabel('KeyV'), x: LM.ui.keyLabel('KeyX') });
+            document.getElementById('play-bonus-text').textContent = ready ? (this.touchMode ? LM.t('bonus.creativeReady') : LM.t('bonus.creativeReadyPc') + keys)
+                : LM.t('bonus.creative', { t: Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'), n: this.creativeUnlocks.length, total: LM.CREATIVE_UNLOCKS.length });
+            return;
+        }
         if (this.mode !== 'survival') { el.hidden = true; return; }
         el.hidden = false;
         const ready = !!(LM.rewards.current && LM.rewards.current.kind === 'survival');
@@ -1943,6 +1976,7 @@ LM.game = {
             this._updateTime(dt);
             this.stats.playTime += dt;
             if (this.mode === 'survival' && !this.dead) { if (this.stats.life) this.stats.life.t += dt; LM.danger.update(dt); }
+            if (this.mode === 'creative') this._creativeReward(dt);
             this._checkPlayBonus(dt);
             // Indication près du comptoir
             const near = this.nearBase();

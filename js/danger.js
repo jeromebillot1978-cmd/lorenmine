@@ -34,11 +34,13 @@ LM.rewards = {
         const parts = [];
         if (r.coins) parts.push((r.coins * mult) + ' ' + LM.t('ui.coins'));
         for (const k in (r.items || {})) parts.push((r.items[k] * mult) + ' ' + LM.t('item.' + k));
+        if (r.unlock) for (const k of r.unlock.slice(0, mult)) parts.push(LM.t('item.' + k));
         return parts.join(' · ');
     },
     // Donne la récompense ; le surplus de minerais qui ne rentre pas dans le sac est vendu automatiquement
     _grant(r, mult) {
         const g = LM.game;
+        if (r.unlock) { g.unlockCreative(r.unlock.slice(0, mult)); return; }     // Créatif : blocs débloqués
         let sold = 0;
         if (r.coins) g.addCoins(r.coins * mult);
         for (const k in (r.items || {})) {
@@ -67,7 +69,7 @@ LM.rewards = {
             LM.platform.track('reward_doubled', { kind: r.kind });
         }
         this._grant(r, mult);
-        LM.ui.toast(LM.t(mult > 1 ? 'reward.gotDouble' : 'reward.got', { r: this.describe(r, mult) }), 'gold');
+        LM.ui.toast(LM.t(r.unlock ? 'reward.unlocked' : mult > 1 ? 'reward.gotDouble' : 'reward.got', { r: this.describe(r, mult) }), 'gold');
         this._next();
     },
     clear() { this.queue = []; this.current = null; this._busy = false; LM.ui.renderReward(null); },

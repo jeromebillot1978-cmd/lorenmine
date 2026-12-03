@@ -301,7 +301,7 @@ LM.ui = {
         });
         const list = this.$('bag-items');
         list.innerHTML = '';
-        const keys = creative ? LM.CREATIVE_BLOCKS : Object.keys(g.inv).filter(k => g.inv[k] > 0);
+        const keys = creative ? LM.CREATIVE_BLOCKS.concat(g.creativeUnlocks || []) : Object.keys(g.inv).filter(k => g.inv[k] > 0);
         if (!keys.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = LM.t('bag.empty'); list.appendChild(p); }
         keys.forEach(k => {
             const placeable = !!LM.BLOCK_ID[k];
@@ -723,6 +723,15 @@ LM.ui = {
         };
         if (r.coins) add('coin', r.coins);
         for (const k in (r.items || {})) add(k, r.items[k]);
+        // Créatif : nouveau(x) bloc(s) — le second seulement avec la pub
+        (r.unlock || []).forEach((k, i) => {
+            const s = document.createElement('span'); s.className = 'rw-item rw-block' + (i ? ' rw-bonus' : '');
+            const im = document.createElement('img'); im.src = LM.tex.icon(k); im.alt = '';
+            const b = document.createElement('b'); b.textContent = LM.t('item.' + k);
+            s.append(im, b);
+            if (i) { const x2 = document.createElement('i'); x2.textContent = LM.t('reward.withAd'); s.appendChild(x2); }
+            loot.appendChild(s);
+        });
         const keys = !LM.game.touchMode;
         el.querySelector('.rw-claim-txt').textContent = LM.t('reward.claim') + (keys ? ' [' + this.keyLabel('KeyV') + ']' : '');
         const ad = this.$('reward-ad');

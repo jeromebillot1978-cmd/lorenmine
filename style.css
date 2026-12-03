@@ -558,3 +558,7 @@ body.dying::after { opacity: 1; transition: opacity 1.2s; background: radial-gra
 #btn-revive:not(.reward) .btn-ico { display: none; }
 #revive-note { font-size: 12px; margin-bottom: 10px; }
 #btn-respawn { width: 100%; }
+
+#reward-card .rw-block { font-size: 14px; font-weight: 800; }
+#reward-card .rw-bonus { opacity: .7; }
+#reward-card .rw-bonus i { margin-left: 2px; }

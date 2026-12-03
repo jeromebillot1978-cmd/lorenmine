@@ -511,4 +511,12 @@ LM_LANG.en = {
     'danger.bolt': 'Struck by lightning!',
     'stats.life': 'Current life',
     'stats.bestLife': 'Survival record',
+    'item.lava': 'Lava',
+    'item.obsidian': 'Obsidian',
+    'reward.creative': 'New building block',
+    'reward.withAd': '+ with the ad',
+    'reward.unlocked': 'Unlocked in Creative: {r}!',
+    'bonus.creative': 'New block in {t} · {n}/{total} unlocked',
+    'bonus.creativeReady': 'New block ready! Tap here to unlock it.',
+    'bonus.creativeReadyPc': 'New block ready!',
 };
