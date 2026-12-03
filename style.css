@@ -369,3 +369,10 @@ body.touch #hotbar { gap: 4px; padding: 4px; }
 #npc-talk { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); max-width: min(520px, 88vw); padding: 8px 14px; border-radius: 10px; background: rgba(20, 18, 30, 0.88); border: 1px solid var(--gold-soft); color: #fff; font-size: 14px; text-align: center; pointer-events: none; z-index: 5; }
 #npc-talk[hidden] { display: none !important; }
 
+
+/* Démarrage : rien n'est affiché avant l'initialisation du SDK Playgama */
+body.booting > * { display: none !important; }
+/* Bouton son du HUD */
+#btn-sound .svg-ico { width: 22px; height: 22px; }
+#btn-sound .snd-off, #btn-sound.off .snd-on { display: none; }
+#btn-sound.off .snd-off { display: block; }

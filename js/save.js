@@ -15,6 +15,8 @@ LM.save = {
         legacy: 'lorenmine_v8',
         legacyWorld: 'lorenmine_v8_world',
         migrated: 'lorenmine_migrated_v8',
+        login: 'lorenmine_login',
+        daily: 'lorenmine_daily',
     },
 
     _read(key) {
@@ -38,6 +40,7 @@ LM.save = {
             creativeDamage: false,
             mode: 'survival',
             hintSeen: false,
+            muted: false,
         };
     },
 

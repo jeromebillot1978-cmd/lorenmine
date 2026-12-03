@@ -32,13 +32,21 @@ LM.game = {
     // =========================================================
     async boot() {
         const fill = document.getElementById('load-fill');
-        const progress = (p) => { fill.style.width = Math.round(p * 100) + '%'; return new Promise(r => requestAnimationFrame(() => r())); };
-        await progress(0.1);
-        LM.i18n.set('en');
-        await LM.platform.init();
+        // Ordre imposé par Playgama : Bridge initialisé (rien du jeu n'est affiché),
+        // puis chargement avec progression, puis game_ready sur la première image jouable.
+        await LM.platform.init(Object.values(LM.save.KEYS));
+        document.body.classList.remove('booting');
+        const progress = (p) => {
+            fill.style.width = Math.round(p * 100) + '%';
+            LM.platform.progress(p);
+            return new Promise(r => requestAnimationFrame(() => r()));
+        };
+        await progress(0.05);
         LM.platform.loadingStart();
         this.settings = LM.save.loadSettings();
         LM.i18n.set(LM.i18n.detect(this.settings.lang, LM.platform.locale));
+        await progress(0.1);
+        await LM.audio.preload((f) => { fill.style.width = Math.round((0.1 + f * 0.25) * 100) + '%'; LM.platform.progress(0.1 + f * 0.25); });
         await progress(0.35);
 
         if (!this._initRenderer()) return;
@@ -50,8 +58,16 @@ LM.game = {
         LM.input.init(this.renderer.domElement);
         this._bindInput();
         this._bindButtons();
-        LM.platform.onAdStart = () => { LM.audio.setMuted(true); LM.input.releaseAll(); };
-        LM.platform.onAdEnd = () => { LM.audio.setMuted(false); };
+        // Pause imposée par la plateforme (pub, onglet caché…) : jeu figé, son coupé, sauvegarde.
+        LM.platform.onAdStart = () => { LM.input.releaseAll(); LM.input.exitLock(); LM.audio.refresh(); this.saveAll(); LM.platform.storage.flush(); };
+        // Fin de pub : le clavier revient au jeu (la fenêtre de pub de la plateforme garde souvent le focus,
+        // ce qui laissait la caméra fonctionner mais plus les déplacements), commandes remises à zéro.
+        LM.platform.onAdEnd = () => { LM.input.releaseAll(); this._focusGame(); LM.audio.refresh(); };
+        LM.platform.onAudioChange = () => LM.audio.refresh();
+        // Jeu resté figé après une pub (pause jamais levée par la plateforme) : le premier geste le débloque
+        ['pointerdown', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, () => LM.platform.clearStalePause(), { capture: true, passive: true }));
+        // Chaque clic ou toucher dans le jeu lui redonne le clavier
+        ['pointerdown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => this._focusGame(), { capture: true, passive: true }));
         this.setTouchMode(LM.platform.isTouch);
         await progress(0.6);
 
@@ -63,11 +79,13 @@ LM.game = {
         document.getElementById('screen-loading').classList.add('hidden');
         LM.platform.loadingStop();
         this.started = true;
+        // Première image jouable à l'écran : on prévient la plateforme.
+        requestAnimationFrame(() => requestAnimationFrame(() => LM.platform.gameReady()));
         if (LM.save.migratedNow) setTimeout(() => LM.ui.toast(LM.t('msg.migrated'), 'gold'), 800);
 
         window.addEventListener('resize', () => this._onResize());
-        window.addEventListener('pagehide', () => this.saveAll());
-        document.addEventListener('visibilitychange', () => { if (document.hidden) this.saveAll(); });
+        window.addEventListener('pagehide', () => { this.saveAll(); LM.platform.storage.flush(); });
+        document.addEventListener('visibilitychange', () => { if (document.hidden) { this.saveAll(); LM.platform.storage.flush(); } });
         this.clock = new THREE.Clock();
         this._loop();
     },
@@ -84,6 +102,8 @@ LM.game = {
         }
         this.renderer.setSize(window.innerWidth, window.innerHeight);
         this.renderer.domElement.id = 'game-canvas';
+        this.renderer.domElement.tabIndex = -1;            // focusable : le clavier peut lui revenir après une pub
+        this.renderer.domElement.style.outline = 'none';
         document.body.insertBefore(this.renderer.domElement, document.body.firstChild);
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color(0x87CEEB);
@@ -270,6 +290,7 @@ LM.game = {
         const s = this.settings;
         LM.audio.setVolume(s.volume);
         LM.audio.musicOn = s.music !== false;
+        LM.audio.setMuted(!!s.muted);
         const dpr = window.devicePixelRatio || 1;
         const ratio0 = s.quality === 'low' ? Math.min(dpr, 1) * 0.8 : s.quality === 'high' ? Math.min(dpr, 2) : Math.min(dpr, 1.25);
         const ratio = LM.platform.isTouch ? Math.min(ratio0, 1) : ratio0;
@@ -386,6 +407,14 @@ LM.game = {
     _bindButtons() {
         const $ = (id) => document.getElementById(id);
         $('btn-pause').addEventListener('click', () => this.openPause());
+        $('btn-sound').addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.settings.muted = !this.settings.muted;
+            LM.audio._unlocked = true;
+            LM.audio.setMuted(this.settings.muted);
+            LM.save.saveSettings(this.settings);
+            LM.audio.play('click');
+        });
         $('btn-resume').addEventListener('click', () => this.resume());
         $('btn-settings').addEventListener('click', () => { LM.ui.bindSettings(); LM.ui.open('panel-settings'); });
         $('btn-controls').addEventListener('click', () => { LM.ui.renderControls(); LM.ui.open('panel-controls'); });
@@ -412,7 +441,7 @@ LM.game = {
             const btn = $('btn-recover');
             if (btn.disabled || !this._lostOres) return;
             btn.disabled = true;
-            const ok = await LM.platform.rewarded();   // pub récompensée : récupère les minerais
+            const ok = await LM.platform.rewarded('revive');   // pub récompensée : récupère les minerais
             btn.disabled = false;
             if (ok) {
                 for (const k of Object.keys(this._lostOres)) {
@@ -737,7 +766,7 @@ LM.game = {
     async claimDailyDouble() {
         const d = this.stats.dailyDouble;
         if (!d) return;
-        const ok = await LM.platform.rewarded();
+        const ok = await LM.platform.rewarded('daily_double');
         if (!ok) { LM.ui.toast(LM.t('msg.adUnavailable'), 'warn'); return; }
         if (!this.stats.dailyDouble) return;
         delete this.stats.dailyDouble;
@@ -750,7 +779,7 @@ LM.game = {
     // Coffre bonus après un boss (pub récompensée, optionnelle)
     async claimBonusChest() {
         if (!this.stats.bonusChest) return;
-        const ok = await LM.platform.rewarded();
+        const ok = await LM.platform.rewarded('bonus_chest');
         if (!ok) { LM.ui.toast(LM.t('msg.adUnavailable'), 'warn'); return; }
         if (!this.stats.bonusChest) return;
         this.stats.bonusChest -= 1;
@@ -1103,6 +1132,12 @@ LM.game = {
         this.saveGame();
     },
 
+    // Redonne le focus clavier au jeu (iframe du portail)
+    _focusGame() {
+        try { window.focus(); } catch (e) {}
+        try { this.renderer.domElement.focus({ preventScroll: true }); } catch (e) {}
+    },
+
     respawn() {
         LM.platform.hideBanner();
         this.dead = false;
@@ -1160,7 +1195,7 @@ LM.game = {
     async boostMining() {
         if (this._busyAd) return;
         this._busyAd = true;
-        const ok = await LM.platform.rewarded();
+        const ok = await LM.platform.rewarded('mining_boost');
         this._busyAd = false;
         if (!ok) return;
         this.boostUntil = this.time + 300;
@@ -1205,7 +1240,7 @@ LM.game = {
         if (double) {
             if (this._busyAd) return;
             this._busyAd = true;
-            const ok = await LM.platform.rewarded();
+            const ok = await LM.platform.rewarded('sell_double');
             this._busyAd = false;
             if (!ok) return;
         }

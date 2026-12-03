@@ -1,163 +1,196 @@
 // ============================================================
-// LorenMine — couche plateforme (Playgama Bridge + repli sans SDK)
+// LorenMine (version CatJer) — couche plateforme : Playgama Bridge SDK
 // Tout ce qui dépend de la plateforme passe par ce fichier :
-// type d'appareil, langue, publicités, stockage.
-// Sans SDK (test local, hébergement direct), le jeu fonctionne normalement :
-// les boutons de pub restent cachés.
+// type d'appareil, langue, pause et son imposés, publicités,
+// chargement, et stockage (uniquement via bridge.storage).
+// Hors plateforme (test local), le Bridge fournit une plateforme
+// « mock » : le jeu fonctionne normalement.
 // ============================================================
 'use strict';
 
 LM.platform = {
-    bridge: null,           // objet global fourni par playgama-bridge.js
-    env: 'none',            // 'playgama' | 'none'
+    ready: false,
     device: 'desktop',      // 'desktop' | 'tablet' | 'mobile'
     locale: null,
-    adPlaying: false,
-    _pending: null,         // { type, resolve, timer } : pub en cours de demande
-    _loading: false,
-    _gameplay: false,
-    onAdStart: null,        // fourni par le jeu : pause + coupure du son
+    adPlaying: false,       // vrai quand la plateforme met le jeu en pause (pub, onglet caché…)
+    audioAllowed: true,     // faux quand la plateforme coupe le son
+    onAdStart: null,        // fourni par le jeu : pause + relâchement des commandes
     onAdEnd: null,
+    onAudioChange: null,
 
-    get active() { return !!this.bridge && this.env === 'playgama'; },
+    get hasBridge() { return typeof window.bridge !== 'undefined'; },
+    get active() { return this.ready; },
 
-    // Initialisation avec délai maximal : le jeu ne reste jamais bloqué
-    async init() {
-        this.device = this.detectDevice();
-        const bridge = window.bridge;
-        if (!bridge || !bridge.advertisement) return this;
-        try {
-            await Promise.race([
-                bridge.initialize(),
-                new Promise((_, rej) => setTimeout(() => rej(new Error('bridge timeout')), 3000)),
-            ]);
-            this.bridge = bridge;
-            this.env = 'playgama';
-            this.locale = (navigator.language || 'en').slice(0, 2);
-            this._listenAds();
-            this._initPayments();
-            this._syncFromCloud();
-            this._signalReady();
-        } catch (e) {
-            this.bridge = null;
-            this.env = 'none';
+    // Le Bridge est initialisé avant tout chargement du jeu.
+    async init(storageKeys) {
+        if (this.hasBridge) {
+            try { await bridge.initialize(); this.ready = true; } catch (e) { this.ready = false; }
         }
+        if (this.ready) {
+            const type = bridge.device && bridge.device.type;
+            this.device = type === 'mobile' ? 'mobile' : type === 'tablet' ? 'tablet' : 'desktop';
+            this.locale = bridge.platform.language || null;
+            this.audioAllowed = bridge.platform.isAudioEnabled !== false;
+            bridge.platform.on(bridge.EVENT_NAME.AUDIO_STATE_CHANGED, (on) => {
+                this.audioAllowed = !!on;
+                if (this.onAudioChange) this.onAudioChange();
+            });
+            bridge.platform.on(bridge.EVENT_NAME.PAUSE_STATE_CHANGED, (p) => this._setPlatformPause(!!p));
+            try { if (bridge.advertisement.interstitialState === 'opened') this._setPlatformPause(true); } catch (e) {}
+            this._initPayments();
+        }
+        await this.storage.preload(storageKeys || []);
         return this;
     },
 
-    // Détection sans « ontouchstart » (les PC tactiles existent) :
-    // un appareil dont TOUS les pointeurs sont grossiers est tactile.
-    detectDevice() {
-        const mm = (q) => window.matchMedia && window.matchMedia(q).matches;
-        const coarseOnly = mm('(pointer: coarse)') && !mm('(any-pointer: fine)');
-        if (!coarseOnly) return 'desktop';
-        const minSide = Math.min(screen.width, screen.height);
-        return minSide >= 600 ? 'tablet' : 'mobile';
+    _setPlatformPause(p) {
+        // Une pause « pub » n'est acceptée que pendant une pub ou quand la plateforme le demande ;
+        // elle est toujours levée à la fermeture de la pub (voir _adFinished).
+        if (p === this.adPlaying) return;
+        this.adPlaying = p;
+        if (p) { if (this.onAdStart) this.onAdStart(); }
+        else if (this.onAdEnd) this.onAdEnd();
     },
 
     get isTouch() { return this.device === 'mobile' || this.device === 'tablet'; },
 
-    // --------- Événements de jeu ---------
-    // Playgama n'exige pas ces signaux pour le moment : le jeu les garde pour
-    // ne rien changer dans game.js. À compléter selon la doc Playgama si besoin.
-    loadingStart() { this._loading = true; },
-    loadingStop()  { this._loading = false; },
-    gameplayStart() { this._gameplay = true; },
-    gameplayStop()  { this._gameplay = false; },
-    happytime() {},
+    // --------- Chargement et événements ---------
+    progress(p) { this._call(() => bridge.setGameLoadingProgress(Math.max(0, Math.min(100, Math.round(p * 100))))); },
+    gameReady() { this._call(() => bridge.platform.sendMessage('game_ready')); },
+    loadingStart() {},
+    loadingStop() {},
+    gameplayStart() {},
+    gameplayStop() {},
+    happytime() { this._call(() => bridge.platform.sendMessage('player_got_achievement')); },
+    message(id) { this._call(() => bridge.platform.sendMessage(id)); },
+
+    _call(fn) {
+        if (!this.ready) return;
+        try { fn(); } catch (e) { /* le jeu continue */ }
+    },
 
     // --------- Publicités ---------
-    // Écoute unique des états de pub, puis résout la demande en cours.
-    _listenAds() {
-        const ad = this.bridge.advertisement;
-        const on = (name, fn) => { try { ad.on(name, fn); } catch (e) { /* événement absent */ } };
-        on('interstitial_state_changed', (state) => this._onState('midgame', state));
-        on('rewarded_state_changed', (state) => this._onState('rewarded', state));
+    // Pub ouverte en ce moment (suivie par le jeu, indépendamment des événements de pause)
+    _adOpen: false,
+    _adOpened() { this._adOpen = true; this._setPlatformPause(true); },
+    // Fin de pub : le jeu reprend toujours, même si la plateforme n'envoie pas « pause = false ».
+    _adFinished() {
+        this._adOpen = false;
+        setTimeout(() => { if (!this._adOpen) this._setPlatformPause(false); }, 250);
     },
-
-    _onState(type, state) {
-        const p = this._pending;
-        if (!p || p.type !== type) return;
-        if (state === 'opened') {
-            this.adPlaying = true;
-            // Pub ouverte : délai de sécurité plus long pour ne jamais bloquer le jeu
-            clearTimeout(p.timer);
-            p.timer = setTimeout(() => this._finish(false), 180000);
-            if (this.onAdStart) this.onAdStart();
-        } else if (state === 'rewarded') {
-            p.rewarded = true;                       // récompense acquise
-        } else if (state === 'closed' || state === 'failed') {
-            const ok = type === 'midgame' ? state === 'closed' : !!p.rewarded;
-            this._finish(ok);
-        }
+    // Filet de sécurité : si le jeu est resté en pause « pub » alors qu'aucune pub n'est ouverte,
+    // le premier clic, toucher ou touche du joueur le débloque.
+    clearStalePause() {
+        if (!this.adPlaying || this._adOpen) return;
+        let open = false;
+        try {
+            const ad = bridge.advertisement;
+            open = ad.interstitialState === 'opened' || ad.rewardedState === 'opened' || ad.rewardedState === 'rewarded';
+        } catch (e) {}
+        if (!open) this._setPlatformPause(false);
     },
-
-    _finish(ok) {
-        const p = this._pending;
-        if (!p) return;
-        this._pending = null;
-        clearTimeout(p.timer);
-        if (this.adPlaying) {
-            this.adPlaying = false;
-            if (this.onAdEnd) this.onAdEnd();
-        }
-        p.resolve(ok);
-    },
-
-    // Renvoie une promesse : true si la pub a été vue jusqu'au bout.
-    // Hors Playgama ou pub indisponible : résout false immédiatement.
-    requestAd(type) {
+    // Interstitiel aux pauses naturelles. Le Bridge décide de la fréquence :
+    // un appel trop tôt est ignoré (état « failed ») et le jeu continue aussitôt.
+    midgame() {
         return new Promise((resolve) => {
-            if (!this.active || this._pending) { resolve(false); return; }
-            const ad = this.bridge.advertisement;
-            const supported = type === 'rewarded' ? ad.isRewardedSupported : ad.isInterstitialSupported;
-            if (!supported) { resolve(false); return; }
-            // Sécurité : si la pub ne démarre pas en 5 s, le jeu continue sans elle
-            const timer = setTimeout(() => { if (!this.adPlaying) this._finish(false); }, 5000);
-            this._pending = { type, resolve, timer, rewarded: false };
+            if (!this.ready || !bridge.advertisement.isInterstitialSupported) { resolve(false); return; }
+            let done = false, opened = false;
+            const finish = (ok) => {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                try { bridge.advertisement.off(bridge.EVENT_NAME.INTERSTITIAL_STATE_CHANGED, onState); } catch (e) {}
+                if (opened) this._adFinished();
+                resolve(ok);
+            };
+            const onState = (st) => {
+                if (st === 'opened') {
+                    opened = true; this._adOpened();
+                    // Sécurité : une pub qui ne se ferme jamais ne bloque pas le jeu plus d'une minute
+                    clearTimeout(timer); timer = setTimeout(() => finish(true), 60000);
+                }
+                if (st === 'closed') finish(true);
+                if (st === 'failed') finish(false);
+            };
+            // Sécurité : sans pub ouverte au bout de 3 s, le jeu continue.
+            let timer = setTimeout(() => { if (!opened) finish(false); }, 3000);
             try {
-                if (type === 'rewarded') ad.showRewarded('rewarded');
-                else ad.showInterstitial('midgame');
-            } catch (e) {
-                this._finish(false);
-            }
+                bridge.advertisement.on(bridge.EVENT_NAME.INTERSTITIAL_STATE_CHANGED, onState);
+                bridge.advertisement.showInterstitial();
+            } catch (e) { finish(false); }
         });
     },
-    // --------- Classements et bannières (Playgama) ---------
-    // Score envoyé seulement si la plateforme le permet ; sans SDK, rien ne se passe.
+    get rewardedSupported() { return this.ready && !!bridge.advertisement.isRewardedSupported; },
+    // Vidéo récompensée : résout true uniquement dans l'état « rewarded ».
+    rewarded(placement) {
+        return new Promise((resolve) => {
+            if (!this.rewardedSupported) { resolve(false); return; }
+            let rewarded = false, opened = false, done = false, timer = null;
+            const finish = () => {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                try { bridge.advertisement.off(bridge.EVENT_NAME.REWARDED_STATE_CHANGED, onState); } catch (e) {}
+                if (opened) this._adFinished();
+                resolve(rewarded);
+            };
+            const onState = (st) => {
+                if (st === 'opened') {
+                    opened = true; this._adOpened();
+                    // Sécurité : une vidéo qui ne se ferme jamais ne bloque pas le jeu plus de 2 minutes
+                    clearTimeout(timer); timer = setTimeout(finish, 120000);
+                }
+                if (st === 'rewarded') rewarded = true;
+                if (st === 'closed' || st === 'failed') finish();
+            };
+            // Sécurité : sans vidéo ouverte au bout de 5 s, le jeu continue (pub indisponible).
+            timer = setTimeout(() => { if (!opened) finish(); }, 5000);
+            try {
+                bridge.advertisement.on(bridge.EVENT_NAME.REWARDED_STATE_CHANGED, onState);
+                bridge.advertisement.showRewarded(placement);
+            } catch (e) { finish(); }
+        });
+    },
+
+
+    // --------- Classements (Bridge SaaS, déclarés dans playgama-bridge-config.json) ---------
+    get leaderboardsReady() {
+        if (!this.ready) return false;
+        try { return !!bridge.leaderboards && bridge.leaderboards.type !== 'not_available'; } catch (e) { return false; }
+    },
     submitScore(board, score) {
-        if (!this.active || !this.bridge.leaderboards) return;
-        try { const p = this.bridge.leaderboards.setScore(board, Math.floor(score)); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignoré */ }
+        if (!this.leaderboardsReady) return;
+        try { const p = bridge.leaderboards.setScore(board, Math.floor(score)); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignoré */ }
     },
     getBoard(board) {
         return new Promise((resolve) => {
-            if (!this.active || !this.bridge.leaderboards) { resolve(null); return; }
+            if (!this.leaderboardsReady) { resolve(null); return; }
             try {
-                Promise.resolve(this.bridge.leaderboards.getEntries(board))
+                Promise.resolve(bridge.leaderboards.getEntries(board))
                     .then(e => resolve(Array.isArray(e) ? e : (e && e.entries) || null))
                     .catch(() => resolve(null));
             } catch (e) { resolve(null); }
         });
     },
+
+    // --------- Bannières (écrans qui restent ouverts : écran de mort) ---------
     showBanner(placement) {
-        if (!this.active) return;
-        try { if (this.bridge.advertisement.isBannerSupported) this.bridge.advertisement.showBanner('bottom', placement); } catch (e) { /* ignoré */ }
+        if (!this.ready) return;
+        try { if (bridge.advertisement.isBannerSupported) bridge.advertisement.showBanner('bottom', placement); } catch (e) { /* ignoré */ }
     },
     hideBanner() {
-        if (!this.active) return;
-        try { this.bridge.advertisement.hideBanner(); } catch (e) { /* ignoré */ }
+        if (!this.ready) return;
+        try { bridge.advertisement.hideBanner(); } catch (e) { /* ignoré */ }
     },
-    midgame() { return this.requestAd('midgame'); },
-    rewarded() { return this.requestAd('rewarded'); },
 
     // --------- Achats in-app ---------
     // Actifs seulement si Playgama les propose pour ce jeu (bridge.payments.isSupported).
     paymentsSupported: false,
-    catalog: [],            // [{ id, price, ... }] renvoyé par la plateforme
-    owned: {},              // achats permanents déjà possédés { id: true }
-
+    catalog: [],
+    owned: {},
     _initPayments() {
-        const pay = this.bridge.payments;
+        let pay = null;
+        try { pay = bridge.payments; } catch (e) { pay = null; }
         if (!pay || !pay.isSupported) return;
         this.paymentsSupported = true;
         try {
@@ -167,67 +200,70 @@ LM.platform = {
             }).catch(() => {});
         } catch (e) { this.paymentsSupported = false; }
     },
-
     priceOf(id) {
         const it = this.catalog.find(x => x.id === id);
         return it ? it.price : null;
     },
-
-    // Renvoie true si l'achat est effectué (la récompense est donnée par le jeu)
     async purchase(id) {
         if (!this.paymentsSupported) return false;
         try {
-            await this.bridge.payments.purchase(id);
+            await bridge.payments.purchase(id);
             if (LM.PRODUCTS[id].type === 'consumable') {
-                try { await this.bridge.payments.consumePurchase(id); } catch (e) { /* déjà consommé */ }
+                try { await bridge.payments.consumePurchase(id); } catch (e) { /* déjà consommé */ }
             } else this.owned[id] = true;
             return true;
-        } catch (e) {
-            return false;
-        }
+        } catch (e) { return false; }
     },
-
     owns(id) { return !!this.owned[id]; },
 
-    // Le « game_ready » aide la plateforme à savoir que le jeu est jouable
-    _signalReady() {
-        try { this.bridge.platform.sendMessage('game_ready'); } catch (e) { /* facultatif */ }
-    },
-
-    // Les clés de sauvegarde sont aussi copiées dans le stockage Playgama (cloud),
-    // et restaurées au premier lancement sur un nouvel appareil.
-    _cloudKeys: ['lorenmine_settings', 'lorenmine_survival', 'lorenmine_survival_world', 'lorenmine_creative', 'lorenmine_creative_world', 'lorenmine_daily', 'lorenmine_login'],
-    _syncFromCloud() {
-        const st = this.bridge && this.bridge.storage;
-        if (!st) return;
-        try {
-            st.get(this._cloudKeys).then((data) => {
-                if (!data) return;
-                for (const k of this._cloudKeys) {
-                    if (data[k] != null && localStorage.getItem(k) == null) {
-                        try { localStorage.setItem(k, data[k]); } catch (e) {}
-                    }
-                }
-            }).catch(() => {});
-        } catch (e) { /* hors ligne : on reste sur localStorage */ }
-    },
-
-    // --------- Stockage ---------
-    // localStorage est la source principale (lecture synchrone) ;
-    // chaque écriture est aussi envoyée au stockage Playgama quand il est disponible.
+    // --------- Stockage (Bridge uniquement) ---------
+    // Le jeu lit et écrit de façon synchrone dans un cache chargé au démarrage
+    // (un seul storage.get pour toutes les clés). Les écritures sont regroupées
+    // en un seul storage.set, quelques secondes après le dernier changement,
+    // et envoyées tout de suite quand la page est cachée ou mise en pause.
     storage: {
-        get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
+        MAX_VALUE_LENGTH: 2000000,
+        _cache: {},
+        _dirty: new Set(),
+        _timer: null,
+
+        async preload(keys) {
+            if (!keys.length || !LM.platform.ready) return;
+            try {
+                const values = await bridge.storage.get(keys);
+                keys.forEach((k, i) => {
+                    let v = Array.isArray(values) ? values[i] : (values ? values[k] : null);
+                    if (v !== null && v !== undefined && typeof v !== 'string') v = JSON.stringify(v);
+                    if (v !== null && v !== undefined) this._cache[k] = v;
+                });
+            } catch (e) {}
+        },
+        get(key) { return Object.prototype.hasOwnProperty.call(this._cache, key) ? this._cache[key] : null; },
         set(key, value) {
-            let ok = false;
-            try { localStorage.setItem(key, value); ok = true; } catch (e) {}
-            const b = LM.platform.bridge;
-            if (b && b.storage) { try { b.storage.set(key, value).catch(() => {}); } catch (e) {} }
-            return ok;
+            value = String(value);
+            if (value.length > this.MAX_VALUE_LENGTH) return false;   // l'appelant réduit la donnée
+            if (this._cache[key] === value) return true;
+            this._cache[key] = value;
+            this._dirty.add(key);
+            this._schedule();
+            return true;
         },
         remove(key) {
-            try { localStorage.removeItem(key); } catch (e) {}
-            const b = LM.platform.bridge;
-            if (b && b.storage) { try { b.storage.delete(key).catch(() => {}); } catch (e) {} }
+            delete this._cache[key];
+            this._dirty.delete(key);
+            if (LM.platform.ready) { try { bridge.storage.delete([key]).catch(() => {}); } catch (e) {} }
+        },
+        _schedule() {
+            if (this._timer) clearTimeout(this._timer);
+            this._timer = setTimeout(() => this.flush(), 3000);
+        },
+        flush() {
+            if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+            if (!this._dirty.size || !LM.platform.ready) { this._dirty.clear(); return; }
+            const keys = [...this._dirty];
+            const values = keys.map(k => this._cache[k]);
+            this._dirty.clear();
+            try { bridge.storage.set(keys, values).catch(() => {}); } catch (e) {}
         },
     },
 };

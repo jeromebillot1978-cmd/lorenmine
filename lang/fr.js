@@ -2,6 +2,7 @@
 window.LM_LANG = window.LM_LANG || {};
 LM_LANG.fr = {
     // ---- Interface générale ----
+    'ui.sound': 'Son',
     'ui.pause': 'Pause',
     'ui.close': 'Fermer',
     'ui.cancel': 'Annuler',

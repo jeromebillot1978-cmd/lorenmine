@@ -2,6 +2,7 @@
 window.LM_LANG = window.LM_LANG || {};
 LM_LANG.en = {
     // ---- General UI ----
+    'ui.sound': 'Sound',
     'ui.pause': 'Pause',
     'ui.close': 'Close',
     'ui.cancel': 'Cancel',
