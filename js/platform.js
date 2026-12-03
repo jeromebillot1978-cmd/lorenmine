@@ -1,61 +1,45 @@
 // ============================================================
-// LorenMine — couche plateforme (CrazyGames SDK v3 + repli sans SDK)
-// Tout ce qui dépend de CrazyGames passe par ce fichier :
-// type d'appareil, langue, événements de jeu, publicités, stockage.
-// Sans SDK (Vercel, test local), le jeu fonctionne normalement.
+// LorenMine — couche plateforme (Playgama Bridge + repli sans SDK)
+// Tout ce qui dépend de la plateforme passe par ce fichier :
+// type d'appareil, langue, publicités, stockage.
+// Sans SDK (test local, hébergement direct), le jeu fonctionne normalement :
+// les boutons de pub restent cachés.
 // ============================================================
 'use strict';
 
 LM.platform = {
-    sdk: null,
-    env: 'none',            // 'crazygames' | 'local' | 'disabled' | 'none'
+    bridge: null,           // objet global fourni par playgama-bridge.js
+    env: 'none',            // 'playgama' | 'none'
     device: 'desktop',      // 'desktop' | 'tablet' | 'mobile'
     locale: null,
     adPlaying: false,
-    _gameplay: false,
+    _pending: null,         // { type, resolve, timer } : pub en cours de demande
     _loading: false,
+    _gameplay: false,
     onAdStart: null,        // fourni par le jeu : pause + coupure du son
     onAdEnd: null,
 
-    SDK_URL: 'https://sdk.crazygames.com/crazygames-sdk-v3.js',
+    get active() { return !!this.bridge && this.env === 'playgama'; },
 
-    get active() { return !!this.sdk && (this.env === 'crazygames' || this.env === 'local'); },
-
-    // Chargement du SDK avec délai maximal : le jeu ne reste jamais bloqué
+    // Initialisation avec délai maximal : le jeu ne reste jamais bloqué
     async init() {
         this.device = this.detectDevice();
+        const bridge = window.bridge;
+        if (!bridge || !bridge.advertisement) return this;
         try {
-            await this._loadScript(this.SDK_URL, 3000);
-            const SDK = window.CrazyGames && window.CrazyGames.SDK;
-            if (SDK) {
-                await Promise.race([SDK.init(), new Promise((_, rej) => setTimeout(() => rej(new Error('sdk timeout')), 3000))]);
-                this.sdk = SDK;
-                this.env = SDK.environment || 'none';
-                if (this.active) {
-                    const info = SDK.user && SDK.user.systemInfo;
-                    if (info) {
-                        if (info.device && info.device.type) this.device = String(info.device.type).toLowerCase();
-                        this.locale = info.locale || info.language || null;
-                    }
-                }
-            }
+            await Promise.race([
+                bridge.initialize(),
+                new Promise((_, rej) => setTimeout(() => rej(new Error('bridge timeout')), 3000)),
+            ]);
+            this.bridge = bridge;
+            this.env = 'playgama';
+            this.locale = (navigator.language || 'en').slice(0, 2);
+            this._listenAds();
         } catch (e) {
-            this.sdk = null;
+            this.bridge = null;
             this.env = 'none';
         }
         return this;
-    },
-
-    _loadScript(src, timeout) {
-        return new Promise((resolve, reject) => {
-            const s = document.createElement('script');
-            s.src = src;
-            s.async = true;
-            const timer = setTimeout(() => reject(new Error('script timeout')), timeout);
-            s.onload = () => { clearTimeout(timer); resolve(); };
-            s.onerror = () => { clearTimeout(timer); reject(new Error('script error')); };
-            document.head.appendChild(s);
-        });
     },
 
     // Détection sans « ontouchstart » (les PC tactiles existent) :
@@ -70,52 +54,77 @@ LM.platform = {
 
     get isTouch() { return this.device === 'mobile' || this.device === 'tablet'; },
 
-    // --------- Événements de jeu (Game module) ---------
-    loadingStart() { if (this._loading) return; this._loading = true; this._call(() => this.sdk.game.loadingStart()); },
-    loadingStop()  { if (!this._loading) return; this._loading = false; this._call(() => this.sdk.game.loadingStop()); },
-    gameplayStart() { if (this._gameplay) return; this._gameplay = true; this._call(() => this.sdk.game.gameplayStart()); },
-    gameplayStop()  { if (!this._gameplay) return; this._gameplay = false; this._call(() => this.sdk.game.gameplayStop()); },
-    happytime() { this._call(() => this.sdk.game.happytime && this.sdk.game.happytime()); },
-
-    _call(fn) {
-        if (!this.active) return;
-        try { fn(); } catch (e) { /* le jeu continue sans SDK */ }
-    },
+    // --------- Événements de jeu ---------
+    // Playgama n'exige pas ces signaux pour le moment : le jeu les garde pour
+    // ne rien changer dans game.js. À compléter selon la doc Playgama si besoin.
+    loadingStart() { this._loading = true; },
+    loadingStop()  { this._loading = false; },
+    gameplayStart() { this._gameplay = true; },
+    gameplayStop()  { this._gameplay = false; },
+    happytime() {},
 
     // --------- Publicités ---------
+    // Écoute unique des états de pub, puis résout la demande en cours.
+    _listenAds() {
+        const ad = this.bridge.advertisement;
+        const on = (name, fn) => { try { ad.on(name, fn); } catch (e) { /* événement absent */ } };
+        on('interstitial_state_changed', (state) => this._onState('midgame', state));
+        on('rewarded_state_changed', (state) => this._onState('rewarded', state));
+    },
+
+    _onState(type, state) {
+        const p = this._pending;
+        if (!p || p.type !== type) return;
+        if (state === 'opened') {
+            this.adPlaying = true;
+            // Pub ouverte : délai de sécurité plus long pour ne jamais bloquer le jeu
+            clearTimeout(p.timer);
+            p.timer = setTimeout(() => this._finish(false), 180000);
+            if (this.onAdStart) this.onAdStart();
+        } else if (state === 'rewarded') {
+            p.rewarded = true;                       // récompense acquise
+        } else if (state === 'closed' || state === 'failed') {
+            const ok = type === 'midgame' ? state === 'closed' : !!p.rewarded;
+            this._finish(ok);
+        }
+    },
+
+    _finish(ok) {
+        const p = this._pending;
+        if (!p) return;
+        this._pending = null;
+        clearTimeout(p.timer);
+        if (this.adPlaying) {
+            this.adPlaying = false;
+            if (this.onAdEnd) this.onAdEnd();
+        }
+        p.resolve(ok);
+    },
+
     // Renvoie une promesse : true si la pub a été vue jusqu'au bout.
-    // En Basic Launch ou hors CrazyGames : résout false immédiatement.
+    // Hors Playgama ou pub indisponible : résout false immédiatement.
     requestAd(type) {
         return new Promise((resolve) => {
-            if (!this.active || !this.sdk.ad) { resolve(false); return; }
-            let done = false;
+            if (!this.active || this._pending) { resolve(false); return; }
+            const ad = this.bridge.advertisement;
+            const supported = type === 'rewarded' ? ad.isRewardedSupported : ad.isInterstitialSupported;
+            if (!supported) { resolve(false); return; }
             // Sécurité : si la pub ne démarre pas en 5 s, le jeu continue sans elle
-            const startTimer = setTimeout(() => { if (!this.adPlaying) finish(false); }, 5000);
-            const finish = (ok) => {
-                if (done) return;
-                done = true;
-                clearTimeout(startTimer);
-                if (this.adPlaying) {
-                    this.adPlaying = false;
-                    if (this.onAdEnd) this.onAdEnd();
-                }
-                resolve(ok);
-            };
+            const timer = setTimeout(() => { if (!this.adPlaying) this._finish(false); }, 5000);
+            this._pending = { type, resolve, timer, rewarded: false };
             try {
-                this.sdk.ad.requestAd(type, {
-                    adStarted: () => { this.adPlaying = true; if (this.onAdStart) this.onAdStart(); },
-                    adFinished: () => finish(true),
-                    adError: () => finish(false),
-                });
-            } catch (e) { finish(false); }
+                if (type === 'rewarded') ad.showRewarded('rewarded');
+                else ad.showInterstitial('midgame');
+            } catch (e) {
+                this._finish(false);
+            }
         });
     },
     midgame() { return this.requestAd('midgame'); },
     rewarded() { return this.requestAd('rewarded'); },
 
     // --------- Stockage ---------
-    // Phase 1 : localStorage (sauvegardé aussi par le système APS de CrazyGames).
-    // Phase 2 : bascule vers le module Data du SDK ici, sans toucher au reste du jeu.
+    // localStorage pour le moment ; remplaçable ici sans toucher au reste du jeu.
     storage: {
         get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
         set(key, value) { try { localStorage.setItem(key, value); return true; } catch (e) { return false; } },

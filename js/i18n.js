@@ -8,7 +8,7 @@ LM.i18n = {
     lang: 'en',
     supported: ['en', 'fr'],
 
-    // Choisit la langue : réglage du joueur > SDK CrazyGames > navigateur > anglais
+    // Choisit la langue : réglage du joueur > plateforme (Playgama) > navigateur > anglais
     detect(saved, platformLocale) {
         const pick = (code) => {
             if (!code || typeof code !== 'string') return null;
