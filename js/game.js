@@ -707,6 +707,27 @@ LM.game = {
         }
     },
 
+    // Comportements propres aux boss (invocations, etc.)
+    _bossTick(dt) {
+        const boss = LM.entities.monsters.find(m => m.boss && !m.dead);
+        if (!boss) return;
+        const cfg = LM.BOSSES[boss.bossKey];
+        if (!cfg.summon) return;
+        boss.summonTimer = (boss.summonTimer === undefined ? cfg.summon.every : boss.summonTimer) - dt;
+        if (boss.summonTimer > 0) return;
+        boss.summonTimer = cfg.summon.every;
+        const alive = LM.entities.monsters.filter(m => !m.dead && !m.boss).length;
+        const room = Math.min(cfg.summon.count, cfg.summon.max - alive);
+        const p = boss.group.position;
+        for (let i = 0; i < room; i++) {
+            const x = Math.floor(p.x + (Math.random() * 6 - 3)) + 0.5;
+            const z = Math.floor(p.z + (Math.random() * 6 - 3)) + 0.5;
+            const g = LM.world.groundAt(x, z);
+            if (g === null || !LM.entities._free(x, g, z)) continue;
+            LM.entities.spawnMonster(cfg.monster, x, g, z);
+        }
+    },
+
     _updateBossBar() {
         const bar = document.getElementById('boss-bar');
         if (!bar) return;
@@ -1150,6 +1171,7 @@ LM.game = {
             if (mv.mx || mv.mz) LM.ui.hideHint();
             this._updateTarget();
             this._updateActions(dt);
+            this._bossTick(dt);
             this.damageCd -= dt;
             // Régénération lente après quelques secondes sans dégâts
             this.sinceDamage += dt;

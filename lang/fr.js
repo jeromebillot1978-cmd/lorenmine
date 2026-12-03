@@ -110,6 +110,7 @@ LM_LANG.fr = {
     'msg.boost': 'Bonus de minage actif : +50 % de vitesse pendant 5 minutes !',
     'msg.daily': 'Bonus quotidien : +{n} pièces !',
     'boss.stone_golem': 'Golem de pierre',
+    'boss.spider_queen': 'Reine des araignées',
     'boss.warn': 'Boss en approche : {name} !',
     'boss.defeated': 'Boss vaincu ! +{n} pièces',
     'shop.sellAll': 'Tout vendre pour {n}',

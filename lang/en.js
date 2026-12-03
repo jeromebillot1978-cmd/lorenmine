@@ -110,6 +110,7 @@ LM_LANG.en = {
     'msg.boost': 'Mining boost active: +50% speed for 5 minutes!',
     'msg.daily': 'Daily bonus: +{n} coins!',
     'boss.stone_golem': 'Stone Golem',
+    'boss.spider_queen': 'Spider Queen',
     'boss.warn': 'Boss incoming: {name}!',
     'boss.defeated': 'Boss defeated! +{n} coins',
     'shop.sellAll': 'Sell all for {n}',

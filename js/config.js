@@ -148,6 +148,8 @@ LM.ANIMALS = {
 // ------------------------------------------------------------
 LM.BOSSES = {
     stone_golem: { monster: 'golem', hp: 120, scale: 2.2, damage: 8, speed: 1.2, coins: [80, 120], fromNight: 3, everyNights: 3 },
+    // La Spider Queen invoque des araignées tant qu'elle est en vie (summon.every secondes, summon.count par vague, max summon.max vivantes)
+    spider_queen: { monster: 'spider', hp: 180, scale: 2.6, damage: 5, speed: 2.2, coins: [120, 180], fromNight: 4, everyNights: 4, summon: { every: 9, count: 2, max: 6 } },
 };
 
 // ------------------------------------------------------------
