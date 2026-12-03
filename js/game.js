@@ -640,6 +640,7 @@ LM.game = {
         this._floatText('-' + w.damage, 'hit');
         this._wearWeapon();
         if (LM.entities.hitMonster(mob, w.damage, LM.player.pos)) this._onKill(mob);
+        this._updateBossBar();
     },
 
     _shoot() {
@@ -672,10 +673,48 @@ LM.game = {
         LM.audio.play('kill');
         if (this.mode !== 'survival') return;
         this.stats.kills++;
-        const coins = t.coins[0] + Math.floor(Math.random() * (t.coins[1] - t.coins[0] + 1));
+        const range = mob.boss ? LM.BOSSES[mob.bossKey].coins : t.coins;
+        const coins = range[0] + Math.floor(Math.random() * (range[1] - range[0] + 1));
         this.addCoins(coins);
         this._floatText('+' + coins, 'coin');
         this._saveSoon();
+        if (mob.boss) {
+            LM.ui.toast(LM.t('boss.defeated', { n: coins }), 'gold');
+            this._updateBossBar();
+        }
+    },
+
+    // Boss : apparaît à distance, la nuit, selon LM.BOSSES
+    _maybeSpawnBoss() {
+        if (this.mode !== 'survival' || this.dead) return;
+        for (const key of Object.keys(LM.BOSSES)) {
+            const b = LM.BOSSES[key];
+            const n = this.nightCount;
+            if (n < b.fromNight || (n - b.fromNight) % b.everyNights !== 0) continue;
+            if (LM.entities.monsters.some(m => m.boss && !m.dead)) continue;
+            const P = LM.player.pos;
+            for (let tries = 0; tries < 8; tries++) {
+                const ang = Math.random() * Math.PI * 2;
+                const x = Math.floor(P.x + Math.cos(ang) * 24) + 0.5;
+                const z = Math.floor(P.z + Math.sin(ang) * 24) + 0.5;
+                const g = LM.world.groundAt(x, z);
+                if (g === null) continue;
+                LM.entities.spawnMonster(b.monster, x, g, z, { boss: true, key, hp: b.hp, scale: b.scale, damage: b.damage, speed: b.speed });
+                LM.ui.toast(LM.t('boss.warn', { name: LM.t('boss.' + key) }), 'warn');
+                this._updateBossBar();
+                return;
+            }
+        }
+    },
+
+    _updateBossBar() {
+        const bar = document.getElementById('boss-bar');
+        if (!bar) return;
+        const boss = LM.entities.monsters.find(m => m.boss && !m.dead);
+        bar.hidden = !boss;
+        if (!boss) return;
+        document.getElementById('boss-name').textContent = LM.t('boss.' + boss.bossKey);
+        document.getElementById('boss-fill').style.width = Math.max(0, boss.hp / boss.maxHp * 100) + '%';
     },
 
     addCoins(n) {
@@ -957,7 +996,10 @@ LM.game = {
         const night = this.isNight();
         if (night && !this.wasNight) {
             this.nightCount++;
-            if (this.mode === 'survival') LM.ui.toast(LM.t('msg.nightFalls'), 'warn');
+            if (this.mode === 'survival') {
+                LM.ui.toast(LM.t('msg.nightFalls'), 'warn');
+                this._maybeSpawnBoss();
+            }
         } else if (!night && this.wasNight && this.mode === 'survival' && !this.dead) {
             this.stats.nights++;
             LM.ui.toast(LM.t('msg.morning'), 'gold');
@@ -1024,6 +1066,7 @@ LM.game = {
     // HUD, MESSAGES, PARTICULES
     // =========================================================
     _refreshHud() {
+        this._updateBossBar();
         LM.ui.updateHealth(this.health, this.maxHealth());
         LM.ui.updatePack(this.packUsed(), this.packCapacity(), this.mode === 'creative');
         LM.ui.updateWeapon(this.weapon, this.ammo, this.mode === 'creative');

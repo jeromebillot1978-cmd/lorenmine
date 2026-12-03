@@ -106,13 +106,17 @@ LM.entities = {
         m.hpSprite.visible = pct < 1;
     },
 
-    spawnMonster(type, x, y, z) {
+    spawnMonster(type, x, y, z, opts) {
         const t = LM.MONSTERS[type];
         const mesh = this._createMonsterMesh(type);
         mesh.group.position.set(x, y, z);
+        const boss = opts && opts.boss;
+        if (boss) mesh.group.scale.setScalar(opts.scale || 2);
         this.scene.add(mesh.group);
+        const hp = boss ? opts.hp : t.hp;
         const m = Object.assign(mesh, {
-            type, hp: t.hp, maxHp: t.hp, damage: t.damage, speed: t.speed,
+            type, boss: !!boss, bossKey: boss ? opts.key : null,
+            hp, maxHp: hp, damage: boss ? opts.damage : t.damage, speed: boss ? opts.speed : t.speed,
             vy: 0, attackCd: 1, walk: 0, hitFlash: 0, dead: false, deathTimer: 0,
             wander: new THREE.Vector2(), wanderTimer: 0, soundTimer: 3 + Math.random() * 6,
         });

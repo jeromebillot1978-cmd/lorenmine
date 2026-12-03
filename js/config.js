@@ -143,6 +143,14 @@ LM.ANIMALS = {
 };
 
 // ------------------------------------------------------------
+// BOSS (Phase 2) — apparaissent la nuit, tous les `everyNights` nuits à partir de `fromNight`
+// Stone Golem en premier ; Spider Queen et Magma King à venir.
+// ------------------------------------------------------------
+LM.BOSSES = {
+    stone_golem: { monster: 'golem', hp: 120, scale: 2.2, damage: 8, speed: 1.2, coins: [80, 120], fromNight: 3, everyNights: 3 },
+};
+
+// ------------------------------------------------------------
 // SAC À DOS (capacité totale en objets)
 // ------------------------------------------------------------
 LM.BACKPACK = [
