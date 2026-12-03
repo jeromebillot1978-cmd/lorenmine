@@ -46,7 +46,7 @@
     }
     function getBiome(x, z) {
         const b = fbm(x * 0.008, z * 0.008, C.SEED + 5000, 3);
-        if (b < 0.35) return 'plains';
+        if (b < 0.35) return fbm(x * 0.01, z * 0.01, C.SEED + 6000, 2) > 0.36 ? 'desert' : 'plains';
         if (b < 0.55) return 'forest';
         if (b < 0.75) return 'hills';
         return 'mountains';
@@ -59,6 +59,7 @@
         let h;
         switch (biome) {
             case 'plains': h = 4 + base * 4 + detail * 1.5; break;
+            case 'desert': h = 4 + base * 4 + detail * 1.5; break;     // même relief que les plaines : seule la surface change
             case 'forest': h = 5 + base * 6 + detail * 2; break;
             case 'hills': h = 6 + base * 12 + hillsF * 8 + detail * 2; break;
             case 'mountains': h = 10 + base * 22 + hillsF * 15 + detail * 3; break;
@@ -254,7 +255,7 @@
                             if (water) id = ID.sand;
                             else if (raw > 34) id = ID.snow;
                             else if (raw > 25) id = ID.stone;
-                            else if (raw < 5) id = ID.sand;
+                            else if (raw < 5 || getBiome(x, z) === 'desert') id = ID.sand;
                             else id = ID.grass;
                         } else if (y >= h - 2) id = ID.dirt;
                         else if (y <= -56 && hash3(x >> 2, y >> 2, z >> 2, C.SEED + 900) < 0.22) id = ID.lava;   // Lava Depths
@@ -364,7 +365,7 @@
             if (id && y > ch.yHi) ch.yHi = y;
             this._putMod(x, y, z, id);
             // Reconstruit la zone tout de suite, et les voisines si le bloc est en bordure
-            this._buildMesh(ch);
+            this._dirty.add(ch);      // reconstruction différée (file traitée par update, pas de rebuild immédiat)
             for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
                 if (!dx && !dz) continue;
                 const nx = lx + dx, nz = lz + dz;
@@ -438,6 +439,14 @@
                     if (ddx * ddx + ddz * ddz > unloadR2) this._unload(ch);
                 }
             }
+            // Zones modifiées ou en bordure : reconstruites en premier, 2 par image au plus (le chargement ne les bloque pas)
+            let rebuilt = 0;
+            for (const ch of this._dirty) {
+                if (rebuilt >= 2) break;
+                this._dirty.delete(ch);
+                if (this.chunks.get(this.chunkKey(ch.cx, ch.cz)) === ch) this._buildMesh(ch);
+                rebuilt++;
+            }
             const t0 = performance.now();
             let loaded = 0;
             while (this._queue.length && performance.now() - t0 < budgetMs) {
@@ -445,12 +454,6 @@
                 if (this.chunks.has(this.chunkKey(cx, cz))) continue;
                 this._load(cx, cz);
                 loaded++;
-            }
-            // Zones voisines à remettre à jour (bordures)
-            for (const ch of this._dirty) {
-                if (performance.now() - t0 > budgetMs && loaded) break;
-                this._dirty.delete(ch);
-                if (this.chunks.get(this.chunkKey(ch.cx, ch.cz)) === ch) this._buildMesh(ch);
             }
             // Visibilité selon la distance d'affichage
             const rd2 = (this.renderDistance + CS) * (this.renderDistance + CS);

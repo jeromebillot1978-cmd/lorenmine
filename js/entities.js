@@ -306,7 +306,8 @@ LM.entities = {
     _spawnMonsters(dt, ctx) {
         this._spawnTimer -= dt;
         if (this._spawnTimer > 0) return;
-        this._spawnTimer = ctx.isNight ? 2.5 + Math.random() * 3 : 8;
+        const mul = LM.game && LM.game.mode === 'survival' ? (LM.progress.currentEvent(LM.game).ev.spawnMul || 1) : 1;
+        this._spawnTimer = (ctx.isNight ? 2.5 + Math.random() * 3 : 8) / mul;
         if (!ctx.isNight || !ctx.monstersEnabled) return;
         const alive = this.monsters.filter(m => !m.dead).length;
         if (alive >= this.maxMonsters) return;

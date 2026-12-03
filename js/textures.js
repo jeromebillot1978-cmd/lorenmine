@@ -224,6 +224,7 @@ LM.tex = {
         else if (key === 'coin') this._drawCoin(ctx, S);
         else if (key === 'backpack') this._drawBackpack(ctx, S);
         else if (key === 'heart') this._drawHeart(ctx, S);
+        else if (LM.MAT_COLORS && LM.MAT_COLORS[key]) { ctx.fillStyle = LM.MAT_COLORS[key]; ctx.fillRect(7, 7, 18, 18); ctx.strokeStyle = '#222'; ctx.strokeRect(7.5, 7.5, 17, 17); }
         else if (key === 'hand') this._drawFist(ctx, S);
         const url = cv.toDataURL();
         this._icons[key] = url;

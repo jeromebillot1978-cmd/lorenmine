@@ -38,6 +38,8 @@ LM.ui = {
         if (this.openPanel) this.$(this.openPanel).classList.remove('open');
         this.openPanel = id;
         this.$(id).classList.add('open');
+        if (id === 'panel-shop') LM.platform.showBanner('shop');
+        if (id === 'screen-death') LM.platform.showBanner('death');
         this.$('modal-backdrop').classList.add('open');
         LM.input.releaseAll();
         LM.input.exitLock();
@@ -46,6 +48,7 @@ LM.ui = {
     close() {
         if (!this.openPanel) return;
         const was = this.openPanel;
+        LM.platform.hideBanner();
         this.$(was).classList.remove('open');
         this.openPanel = null;
         this.$('modal-backdrop').classList.remove('open');
@@ -145,7 +148,7 @@ LM.ui = {
             [this.moveKeys(), 'hint.move'], ['hint.mouse', 'hint.look'], ['hint.holdLeft', 'hint.mine'], ['hint.right', 'hint.place'],
             [this.keyLabel('Space'), 'hint.jump'], ['1–9 / ' + LM.t('hint.wheel'), 'ctl.select'], [this.keyLabel('KeyE'), 'hint.bag'],
             [this.keyLabel('KeyR'), 'ctl.weapon'], [this.keyLabel('KeyB'), 'ctl.shop'], [this.keyLabel('KeyH'), 'ctl.home'],
-            [this.keyLabel('KeyT'), 'ctl.torch'], [this.keyLabel('KeyF'), 'ctl.fly'], ['Shift', 'ctl.down'], ['Esc / ' + this.keyLabel('KeyP'), 'ctl.pause'],
+            [this.keyLabel('KeyT'), 'ctl.torch'], [this.keyLabel('KeyF'), 'ctl.fly'], [this.keyLabel('KeyG'), 'ctl.eat'], ['Shift', 'ctl.down'], ['Esc / ' + this.keyLabel('KeyP'), 'ctl.pause'],
         ];
         for (const [k, v] of rows) {
             const li = document.createElement('li');
@@ -371,10 +374,22 @@ LM.ui = {
                 }
             }
         } else if (this._shopTab === 'craft') {
+            let station = null;
             for (const rc of LM.RECIPES) {
+                if (rc.station !== station) {
+                    station = rc.station;
+                    const h = document.createElement('div');
+                    h.className = 'shop-sub';
+                    h.textContent = LM.t('shop.station.' + station);
+                    box.appendChild(h);
+                }
                 const cost = Object.keys(rc.inputs).map(k => rc.inputs[k] + ' ' + LM.t('item.' + k)).join(', ');
-                const ok = Object.keys(rc.inputs).every(k => (g.inv[k] || 0) >= rc.inputs[k]);
-                row(rc.out, rc.qty + ' × ' + LM.t('item.' + rc.out), LM.t('shop.craftCost', { cost }), LM.t('shop.craftBtn'), ok, () => g.craft(rc));
+                const ok = Object.keys(rc.inputs).every(k => g._stock(k) >= rc.inputs[k]);
+                const key = rc.weapon || rc.mat || rc.out || (rc.pick !== undefined ? LM.PICKAXES[rc.pick].key : 'armor');
+                const owned = (rc.weapon && g.weapons[rc.weapon] !== undefined) || (rc.pick !== undefined && g.pickaxe >= rc.pick) || (rc.armor && g.armor);
+                const plain = rc.weapon || rc.pick !== undefined || rc.armor;
+                const title = plain ? LM.t('item.' + key) : (rc.qty + ' × ' + LM.t('item.' + key));
+                row(key, title, LM.t('shop.craftCost', { cost }), owned ? LM.t('shop.owned') : LM.t('shop.craftBtn'), ok && !owned, () => g.craft(rc), owned);
             }
         } else if (this._shopTab === 'upgrades') {
             LM.PICKAXES.forEach((p, i) => {
@@ -424,7 +439,7 @@ LM.ui = {
             li.append(a, b); ul.appendChild(li);
         };
         const d = g.stats.daily && g.stats.daily.date === LM.progress._today() ? g.stats.daily : null;
-        for (const c of LM.CHALLENGES) {
+        for (const c of LM.progress.todays(g)) {
             const cur = d ? (d[c.metric] || 0) : 0;
             const done = d && d.done[c.id];
             add(chal, LM.t('chal.' + c.id) + ' (+' + c.reward + ')', done ? LM.t('goals.done') : Math.min(cur, c.target) + ' / ' + c.target);
@@ -433,10 +448,49 @@ LM.ui = {
         add(chal, LM.t('evt.' + ev.id), (st.done ? LM.t('goals.done') : Math.min(st.p, ev.target) + ' / ' + ev.target));
         const badges = Object.keys(g.stats.badges || {}).map(b => LM.t('badge.' + b));
         add(ach, LM.t('goals.badges'), badges.length ? badges.join(', ') : LM.t('goals.none'));
+        this._renderRewards(g);
+        this.$('goals-board-wrap').hidden = !LM.platform.active;
+        this.$('btn-board').onclick = () => this.showBoard();
         const got = g.stats.achv || {};
         for (const a of LM.ACHIEVEMENTS) {
             add(ach, LM.t('ach.' + a.id) + ' — ' + LM.t('achd.' + a.id), got[a.id] ? LM.t('goals.done') : LM.t('goals.locked'));
         }
+    },
+
+    _renderRewards(g) {
+        const box = this.$('goals-rewards');
+        box.innerHTML = '';
+        if (!LM.platform.active || g.mode !== 'survival') return;
+        const mk = (label, fn) => {
+            const b = document.createElement('button');
+            b.className = 'btn small primary';
+            b.textContent = label;
+            b.addEventListener('click', fn);
+            box.appendChild(b);
+        };
+        if (g.stats.dailyDouble) mk(LM.t('goals.doubleDaily', { n: g.stats.dailyDouble.amount }), () => g.claimDailyDouble());
+        if (g.stats.bonusChest) mk(LM.t('goals.bossChest', { n: g.stats.bonusChest }), () => g.claimBonusChest());
+    },
+
+    async showBoard() {
+        const list = this.$('goals-board');
+        list.innerHTML = '';
+        const entries = await LM.platform.getBoard(LM.LEADERBOARDS.depth);
+        if (!entries || !entries.length) {
+            const li = document.createElement('li');
+            li.textContent = LM.t('goals.boardNone');
+            list.appendChild(li);
+            return;
+        }
+        entries.slice(0, 10).forEach((e, i) => {
+            const li = document.createElement('li');
+            const a = document.createElement('span');
+            a.textContent = (i + 1) + '. ' + (e.name || e.playerName || e.player || '—');
+            const b = document.createElement('kbd');
+            b.textContent = e.score != null ? e.score : (e.value != null ? e.value : '');
+            li.append(a, b);
+            list.appendChild(li);
+        });
     },
 
     renderStats() {

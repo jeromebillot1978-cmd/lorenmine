@@ -357,3 +357,5 @@ body.touch #hotbar { gap: 4px; padding: 4px; }
 #boss-name { font-weight: 700; margin-bottom: 4px; }
 #boss-hp { height: 8px; background: rgba(0,0,0,.5); border-radius: 4px; overflow: hidden; }
 #boss-fill { height: 100%; width: 100%; background: #d81f4a; transition: width .15s; }
+.shop-sub { font-weight: bold; margin: 8px 0 4px; opacity: .85; }
+#goals-rewards { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }

@@ -24,6 +24,25 @@ LM.audio = {
             if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
         };
         ['click', 'touchend', 'keydown', 'pointerdown'].forEach(ev => document.addEventListener(ev, unlock, { passive: true }));
+        this.startMusic();
+    },
+
+    // Musique d'ambiance : petite boucle pentatonique générée en direct (aucun fichier)
+    _mTimer: null, _mNext: 0, _mStep: 0,
+    startMusic() { if (!this._mTimer) this._mTimer = setInterval(() => this._musicTick(), 200); },
+    _musicTick() {
+        const g = LM.game;
+        if (!this.ctx || this.muted || !g || !g.started || g.paused || g.dead || this.ctx.state !== 'running') return;
+        const now = this.ctx.currentTime;
+        if (this._mNext < now) this._mNext = now + 0.05;
+        const notes = [261.6, 293.7, 329.6, 392.0, 440.0];
+        while (this._mNext < now + 0.7) {
+            const s = this._mStep++;
+            const at = this._mNext - now;
+            if (s % 8 === 0) this.tone(s % 16 === 0 ? 65.4 : 98.0, 1.4, 'sine', 0.018, at);
+            if (s % 2 === 0) this.tone(notes[(s * 3 + Math.floor(s / 8)) % 5], 0.4, 'triangle', 0.010, at);
+            this._mNext += 0.25;
+        }
     },
 
     setVolume(v) { this.volume = Math.max(0, Math.min(1, v)); this._applyGain(); },

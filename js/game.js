@@ -182,13 +182,15 @@ LM.game = {
         this.backpack = 0;
         this.pickaxe = 0;
         this.inv = {};
+        this.mats = {};
+        this.armor = false;
         this.weapons = { wood_sword: LM.WEAPONS.wood_sword.durability };
         this.weapon = 'wood_sword';
         this.ammo = 0;
         this.selected = mode === 'creative' ? 'dirt' : null;
         this.questIndex = 0;
         this.questProgress = 0;
-        this.stats = { mined: 0, ores: 0, placed: 0, kills: 0, coinsEarned: 0, nights: 0, deaths: 0, playTime: 0 };
+        this.stats = { mined: 0, ores: 0, placed: 0, kills: 0, coinsEarned: 0, nights: 0, deaths: 0, playTime: 0, crafted: 0, chests: 0, animals: 0, maxDepth: 0 };
         this.dayTime = LM.CFG.START_TIME;
         this.cycleAuto = true;
         this.weather = 'clear';
@@ -209,6 +211,9 @@ LM.game = {
             this.pickaxe = Math.max(0, Math.min(LM.PICKAXES.length - 1, num(d.pickaxe, 0)));
             this.inv = {};
             if (d.inv) for (const k in d.inv) if (d.inv[k] > 0 && (LM.BLOCK_ID[k] || LM.ORES[k])) this.inv[k] = Math.floor(d.inv[k]);
+            this.mats = {};
+            if (d.mats) for (const k in d.mats) if (LM.MATS.includes(k)) this.mats[k] = Math.floor(num(d.mats[k], 0));
+            this.armor = !!d.armor;
             this.weapons = {};
             if (d.weapons) for (const k in d.weapons) if (LM.WEAPONS[k]) this.weapons[k] = num(d.weapons[k], LM.WEAPONS[k].durability);
             this.weapon = d.weapon && this.weapons[d.weapon] !== undefined ? d.weapon : (Object.keys(this.weapons)[0] || null);
@@ -246,7 +251,7 @@ LM.game = {
         if (this.mode === 'creative') return Object.assign(base, { flying: P.flying });
         return Object.assign(base, {
             coins: this.coins, health: this.dead ? this.maxHealth() : this.health, healthLevel: this.healthLevel,
-            backpack: this.backpack, pickaxe: this.pickaxe, inv: this.inv, weapons: this.weapons, ammo: this.ammo,
+            backpack: this.backpack, pickaxe: this.pickaxe, inv: this.inv, mats: this.mats, armor: this.armor, weapons: this.weapons, ammo: this.ammo,
             quest: { i: this.questIndex, p: this.questProgress }, stats: this.stats, nightCount: this.nightCount,
         });
     },
@@ -263,7 +268,8 @@ LM.game = {
         const s = this.settings;
         LM.audio.setVolume(s.volume);
         const dpr = window.devicePixelRatio || 1;
-        const ratio = s.quality === 'low' ? Math.min(dpr, 1) * 0.8 : s.quality === 'high' ? Math.min(dpr, 2) : Math.min(dpr, 1.25);
+        const ratio0 = s.quality === 'low' ? Math.min(dpr, 1) * 0.8 : s.quality === 'high' ? Math.min(dpr, 2) : Math.min(dpr, 1.25);
+        const ratio = LM.platform.isTouch ? Math.min(ratio0, 1) : ratio0;
         if (this.renderer) this.renderer.setPixelRatio(ratio);
         LM.world.renderDistance = s.renderDistance;
         LM.world._queueCenter = null;
@@ -357,6 +363,7 @@ LM.game = {
             else if (this.touchMode || LM.input.dragLook) this.openPause();
             return;
         }
+        if (code === 'KeyG' && !ui.openPanel) { this.eat(); return; }
         if (code === 'KeyP') { if (ui.isOpen('panel-pause')) this.resume(); else if (!ui.openPanel) this.openPause(); return; }
         if (code === 'KeyE') { this.toggleBag(); return; }
         if (code === 'KeyB') { if (ui.isOpen('panel-shop')) ui.close(); else this.tryOpenShop(true); return; }
@@ -441,13 +448,32 @@ LM.game = {
     // Craft : consomme les ingrédients et donne le résultat ; rien n'est pris si le sac est plein
     craft(recipe) {
         if (this.mode !== 'survival' || this.dead) return false;
-        for (const k in recipe.inputs) if ((this.inv[k] || 0) < recipe.inputs[k]) { LM.audio.play('deny'); LM.ui.toast(LM.t('msg.notEnoughItems'), 'warn'); return false; }
-        const free = this.packCapacity() - this.packUsed() + Object.values(recipe.inputs).reduce((a, b) => a + b, 0);
-        if (free < recipe.qty) { this._msg('full', LM.t('msg.packFull'), 'warn', 3); return false; }
-        for (const k in recipe.inputs) this.removeItem(k, recipe.inputs[k]);
-        this.addItem(recipe.out, recipe.qty);
+        const fail = (msg) => { LM.audio.play('deny'); LM.ui.toast(msg, 'warn'); return false; };
+        if (recipe.weapon && this.weapons[recipe.weapon] !== undefined) return fail(LM.t('msg.alreadyOwned'));
+        if (recipe.armor && this.armor) return fail(LM.t('msg.alreadyOwned'));
+        if (recipe.pick !== undefined) {
+            if (this.pickaxe >= recipe.pick) return fail(LM.t('msg.alreadyOwned'));
+            if (this.pickaxe !== recipe.pick - 1) return fail(LM.t('msg.pickOrder'));
+        }
+        for (const k in recipe.inputs) if (this._stock(k) < recipe.inputs[k]) return fail(LM.t('msg.notEnoughItems'));
+        const toInv = recipe.out && recipe.out !== 'arrow';
+        if (toInv) {
+            const invCost = Object.keys(recipe.inputs).filter(k => !LM.MATS.includes(k)).reduce((a, k) => a + recipe.inputs[k], 0);
+            const free = this.packCapacity() - this.packUsed() + invCost;
+            if (free < recipe.qty) { this._msg('full', LM.t('msg.packFull'), 'warn', 3); return false; }
+        }
+        for (const k in recipe.inputs) this._take(k, recipe.inputs[k]);
+        let label;
+        if (recipe.weapon) { this.weapons[recipe.weapon] = LM.WEAPONS[recipe.weapon].durability; label = recipe.weapon; }
+        else if (recipe.pick !== undefined) { this.pickaxe = recipe.pick; label = LM.PICKAXES[recipe.pick].key; }
+        else if (recipe.armor) { this.armor = true; label = 'armor'; }
+        else if (recipe.mat) { this.mats[recipe.mat] = (this.mats[recipe.mat] || 0) + recipe.qty; label = recipe.mat; }
+        else if (recipe.out === 'arrow') { this.ammo += recipe.qty; label = 'arrow'; }
+        else { this.addItem(recipe.out, recipe.qty); label = recipe.out; }
+        this.stats.crafted = (this.stats.crafted || 0) + 1;
+        LM.progress.checkAchievements(this);
         LM.audio.play('pickup');
-        LM.ui.toast(LM.t('msg.crafted', { n: recipe.qty, item: LM.t('item.' + recipe.out) }), 'gold');
+        LM.ui.toast(LM.t('msg.crafted', { n: recipe.qty || 1, item: LM.t('item.' + label) }), 'gold');
         this._refreshHud();
         this._saveSoon();
         return true;
@@ -599,13 +625,20 @@ LM.game = {
         if (def.light) this._lightsT = 0;
         if (this.mode === 'creative') { LM.audio.play('break'); return; }
         this.stats.mined++;
+        if (-hit.y > (this.stats.maxDepth || 0)) {
+            this.stats.maxDepth = -hit.y;
+            LM.progress.checkAchievements(this);
+            LM.platform.submitScore(LM.LEADERBOARDS.depth, this.stats.maxDepth);
+        }
         const drop = def.drop === undefined ? def.key : def.drop;
         if (def.ore) {
             this.stats.ores++;
             const drop0 = def.drop || def.key;
             this.stats.oreFound = this.stats.oreFound || {};
             this.stats.oreFound[drop0] = (this.stats.oreFound[drop0] || 0) + 1;
+            if (drop0 === 'lorenite') LM.platform.submitScore(LM.LEADERBOARDS.lorenite, this.stats.oreFound.lorenite);
             LM.progress.bump(this, 'ores', 1);
+            LM.progress.bump(this, 'ore:' + drop0, 1);
             LM.progress.eventBump(this, 'ore:' + drop0, 1);
             const ev = LM.progress.currentEvent(this).ev;
             if (ev.bonusOre && Math.random() < ev.bonusChance) {
@@ -628,22 +661,94 @@ LM.game = {
 
     // Coffre : ouvert une seule fois (il disparaît après le butin)
     openChest(hit) {
-        const rnd = (a) => a[0] + Math.floor(Math.random() * (a[1] - a[0] + 1));
         LM.world.set(hit.x, hit.y, hit.z, 0);
         this._worldDirty = true;
         LM.audio.play('pickup');
         if (this.mode !== 'survival') { LM.ui.toast(LM.t('msg.chestCreative'), 'gold'); return; }
+        const got = this._rollChest();
+        LM.ui.toast(LM.t('msg.chestLoot', { items: got.join(', ') || '—' }), 'gold');
+        this._refreshHud();
+        this._saveSoon();
+    },
+
+    // Tirage de butin d'un coffre (deux tirages pondérés) ; renvoie les gains affichés
+    _rollChest() {
+        const rnd = (a) => a[0] + Math.floor(Math.random() * (a[1] - a[0] + 1));
         const total = LM.CHEST_LOOT.reduce((a, e) => a + e.w, 0);
         const got = [];
         for (let i = 0; i < 2; i++) {
             let r = Math.random() * total;
             const e = LM.CHEST_LOOT.find(x => (r -= x.w) < 0) || LM.CHEST_LOOT[0];
-            if (e.coins) { const c = rnd(e.coins); this.addCoins(c); got.push(c + ' ' + LM.t('item.coins')); }
-            else { const n = rnd(e.qty); const add = this.addItem(e.item, n); if (add) got.push(add + ' ' + LM.t('item.' + e.item)); }
+            if (e.coins) { const c = rnd(e.coins); this.addCoins(c); got.push(c + ' ' + LM.t('item.coins')); continue; }
+            const n = rnd(e.qty);
+            let add;
+            if (e.item === 'arrow') { this.ammo += n; add = n; } else add = this.addItem(e.item, n);
+            if (add) got.push(add + ' ' + LM.t('item.' + e.item));
         }
+        this.stats.chests = (this.stats.chests || 0) + 1;
+        LM.progress.checkAchievements(this);
+        return got;
+    },
+
+    // Manger de la viande cuite (touche G) : +4 PV
+    eat() {
+        if (this.mode !== 'survival' || this.dead || this.paused) return;
+        if (!this.mats.cooked_meat) { LM.audio.play('deny'); LM.ui.toast(LM.t('msg.noFood'), 'warn'); return; }
+        if (this.health >= this.maxHealth()) { LM.ui.toast(LM.t('msg.fullHealth'), 'warn'); return; }
+        this._take('cooked_meat', 1);
+        this.health = Math.min(this.maxHealth(), this.health + 4);
+        LM.audio.play('pickup');
+        this._refreshHud();
+        this._saveSoon();
+    },
+
+    _stock(k) { return LM.MATS.includes(k) ? (this.mats[k] || 0) : (this.inv[k] || 0); },
+    _take(k, n) {
+        if (LM.MATS.includes(k)) { this.mats[k] = (this.mats[k] || 0) - n; if (this.mats[k] <= 0) delete this.mats[k]; }
+        else this.removeItem(k, n);
+    },
+
+    // Butin des animaux de la ferme (laine, cuir, viande)
+    _animalDrops(a) {
+        const drops = LM.ANIMALS[a.type].drops || {};
+        const got = [];
+        for (const k in drops) {
+            const [lo, hi] = drops[k];
+            const n = lo + Math.floor(Math.random() * (hi - lo + 1));
+            this.mats[k] = (this.mats[k] || 0) + n;
+            got.push('+' + n + ' ' + LM.t('item.' + k));
+        }
+        this.stats.animals = (this.stats.animals || 0) + 1;
+        if (got.length) this._floatText(got.join('  '), 'loot');
+        LM.progress.checkAchievements(this);
+    },
+
+    // Bonus à doubler après le bonus de connexion (pub récompensée, optionnelle)
+    async claimDailyDouble() {
+        const d = this.stats.dailyDouble;
+        if (!d) return;
+        const ok = await LM.platform.rewarded();
+        if (!ok) { LM.ui.toast(LM.t('msg.adUnavailable'), 'warn'); return; }
+        if (!this.stats.dailyDouble) return;
+        delete this.stats.dailyDouble;
+        this.addCoins(d.amount);
+        LM.ui.toast(LM.t('msg.doubled', { n: d.amount }), 'gold');
+        this._saveSoon();
+        LM.ui.renderGoals();
+    },
+
+    // Coffre bonus après un boss (pub récompensée, optionnelle)
+    async claimBonusChest() {
+        if (!this.stats.bonusChest) return;
+        const ok = await LM.platform.rewarded();
+        if (!ok) { LM.ui.toast(LM.t('msg.adUnavailable'), 'warn'); return; }
+        if (!this.stats.bonusChest) return;
+        this.stats.bonusChest -= 1;
+        const got = this._rollChest();
         LM.ui.toast(LM.t('msg.chestLoot', { items: got.join(', ') || '—' }), 'gold');
         this._refreshHud();
         this._saveSoon();
+        LM.ui.renderGoals();
     },
 
     useSecondary() {
@@ -675,6 +780,7 @@ LM.game = {
         if (LM.BLOCKS[id].light) this._lightsT = 0;
         if (this.mode === 'survival') {
             this.stats.placed++;
+            LM.progress.bump(this, 'placed', 1);
             this.questEvent('place', key, 1);
             this._refreshHud();
         }
@@ -726,6 +832,7 @@ LM.game = {
     _onAnimalKill(a) {
         LM.audio.play('kill');
         if (this.mode !== 'survival') return;
+        this._animalDrops(a);
         const range = LM.ANIMALS[a.type].coins;
         const coins = Math.round((range[0] + Math.floor(Math.random() * (range[1] - range[0] + 1))) * this.eventMultiplier());
         this.stats.kills++;
@@ -755,6 +862,7 @@ LM.game = {
         if (mob.boss) {
             LM.ui.toast(LM.t('boss.defeated', { n: coins }), 'gold');
             this._updateBossBar();
+            this.stats.bonusChest = (this.stats.bonusChest || 0) + 1;
             this.bossCooldown = 8;   // pause avant le boss suivant de la file
             this._clearArena();
         }
@@ -942,6 +1050,7 @@ LM.game = {
     hurt(amount, source) {
         if (!this._damageEnabled() || this.dead || this.damageCd > 0) return;
         this.damageCd = 0.5;
+        if (this.armor) amount = Math.max(1, Math.round(amount * 0.75));
         this.health = Math.max(0, this.health - amount);
         this.sinceDamage = 0;
         LM.ui.flashDamage();
@@ -973,6 +1082,7 @@ LM.game = {
     },
 
     respawn() {
+        LM.platform.hideBanner();
         this.dead = false;
         this.health = this.maxHealth();
         this.sinceDamage = 99;
@@ -1036,14 +1146,22 @@ LM.game = {
     },
 
     // Bonus quotidien : une fois par jour (jour local), en Survival
+    // Bonus de connexion : 7 jours de récompenses croissantes ; un jour manqué est pardonné, deux jours manqués remettent à zéro
     _dailyBonus() {
         if (this.mode !== 'survival') return;
         const today = new Date().toISOString().slice(0, 10);
-        const key = 'lorenmine_daily';
-        if (LM.platform.storage.get(key) === today) return;
-        LM.platform.storage.set(key, today);
-        this.addCoins(LM.CFG.DAILY_COINS);
-        LM.ui.toast(LM.t('msg.daily', { n: LM.CFG.DAILY_COINS }), 'gold');
+        const key = 'lorenmine_login';
+        let st = null;
+        try { st = JSON.parse(LM.platform.storage.get(key) || 'null'); } catch (e) { st = null; }
+        if (st && st.last === today) return;
+        const gap = st && st.last ? Math.round((new Date(today) - new Date(st.last)) / 86400000) : 99;
+        const day = st && gap <= 2 ? (st.day % LM.LOGIN_REWARDS.length) + 1 : 1;
+        LM.platform.storage.set(key, JSON.stringify({ last: today, day }));
+        const coins = LM.LOGIN_REWARDS[day - 1];
+        this.addCoins(coins);
+        this.stats.dailyDouble = { amount: coins };
+        LM.ui.toast(LM.t('msg.loginDay', { n: coins, day, total: LM.LOGIN_REWARDS.length }), 'gold');
+        this._saveSoon();
     },
 
     sellValue() { let t = 0; for (const k of LM.ORE_KEYS) t += (this.inv[k] || 0) * LM.ORES[k].price; return t; },

@@ -123,6 +123,30 @@ LM.platform = {
             }
         });
     },
+    // --------- Classements et bannières (Playgama) ---------
+    // Score envoyé seulement si la plateforme le permet ; sans SDK, rien ne se passe.
+    submitScore(board, score) {
+        if (!this.active || !this.bridge.leaderboards) return;
+        try { const p = this.bridge.leaderboards.setScore(board, Math.floor(score)); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignoré */ }
+    },
+    getBoard(board) {
+        return new Promise((resolve) => {
+            if (!this.active || !this.bridge.leaderboards) { resolve(null); return; }
+            try {
+                Promise.resolve(this.bridge.leaderboards.getEntries(board))
+                    .then(e => resolve(Array.isArray(e) ? e : (e && e.entries) || null))
+                    .catch(() => resolve(null));
+            } catch (e) { resolve(null); }
+        });
+    },
+    showBanner(placement) {
+        if (!this.active) return;
+        try { if (this.bridge.advertisement.isBannerSupported) this.bridge.advertisement.showBanner('bottom', placement); } catch (e) { /* ignoré */ }
+    },
+    hideBanner() {
+        if (!this.active) return;
+        try { this.bridge.advertisement.hideBanner(); } catch (e) { /* ignoré */ }
+    },
     midgame() { return this.requestAd('midgame'); },
     rewarded() { return this.requestAd('rewarded'); },
 
@@ -172,7 +196,7 @@ LM.platform = {
 
     // Les clés de sauvegarde sont aussi copiées dans le stockage Playgama (cloud),
     // et restaurées au premier lancement sur un nouvel appareil.
-    _cloudKeys: ['lorenmine_settings', 'lorenmine_survival', 'lorenmine_survival_world', 'lorenmine_creative', 'lorenmine_creative_world', 'lorenmine_daily'],
+    _cloudKeys: ['lorenmine_settings', 'lorenmine_survival', 'lorenmine_survival_world', 'lorenmine_creative', 'lorenmine_creative_world', 'lorenmine_daily', 'lorenmine_login'],
     _syncFromCloud() {
         const st = this.bridge && this.bridge.storage;
         if (!st) return;

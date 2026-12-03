@@ -144,21 +144,33 @@ LM.MONSTERS = {
 };
 LM.ANIMALS = {
     // Animaux de la ferme : on peut les attraper ; ils donnent des pièces (viande, laine, lait…)
-    sheep:   { body: 0xF5F5F5, head: 0xE8E8E8, size: 0.7, sound: 600, hp: 5, coins: [3, 6] },
-    cow:     { body: 0x6B4423, head: 0x8B5A2B, size: 0.8, sound: 400, hp: 8, coins: [4, 8] },
-    pig:     { body: 0xF5A3A3, head: 0xF08080, size: 0.7, sound: 350, hp: 6, coins: [3, 7] },
-    chicken: { body: 0xFFFFFF, head: 0xFFFFAA, size: 0.5, sound: 900, hp: 3, coins: [1, 3] },
+    sheep:   { body: 0xF5F5F5, head: 0xE8E8E8, size: 0.7, sound: 600, hp: 5, coins: [3, 6], drops: { wool: [1, 2] } },
+    cow:     { body: 0x6B4423, head: 0x8B5A2B, size: 0.8, sound: 400, hp: 8, coins: [4, 8], drops: { leather: [1, 1], raw_meat: [1, 2] } },
+    pig:     { body: 0xF5A3A3, head: 0xF08080, size: 0.7, sound: 350, hp: 6, coins: [3, 7], drops: { raw_meat: [1, 2] } },
+    chicken: { body: 0xFFFFFF, head: 0xFFFFAA, size: 0.5, sound: 900, hp: 3, coins: [1, 3], drops: { raw_meat: [1, 1] } },
 };
 
 // ------------------------------------------------------------
 // RECETTES DE CRAFT (Phase 2) — ingrédients (objets) -> résultat
 // ------------------------------------------------------------
 LM.RECIPES = [
-    { id: 'arrows',  out: 'arrow',  qty: 16, inputs: { copper: 2 } },
-    { id: 'torches', out: 'torch',  qty: 12, inputs: { coal: 2 } },
-    { id: 'glass',   out: 'glass',  qty: 8,  inputs: { iron: 2 } },
-    { id: 'bricks',  out: 'bricks', qty: 12, inputs: { copper: 3, coal: 1 } },
-    { id: 'chest',   out: 'chest',  qty: 1,  inputs: { planks: 8, iron: 2 } },
+    // Établi
+    { id: 'planks',       station: 'bench',   out: 'planks', qty: 4,  inputs: { oak_wood: 1 } },
+    { id: 'torches',      station: 'bench',   out: 'torch',  qty: 12, inputs: { coal: 2 } },
+    { id: 'arrows',       station: 'bench',   out: 'arrow',  qty: 16, inputs: { copper: 2 } },
+    { id: 'chest',        station: 'bench',   out: 'chest',  qty: 1,  inputs: { planks: 8, iron: 2 } },
+    { id: 'armor',        station: 'bench',   armor: true,    inputs: { leather: 4, wool: 2 } },
+    { id: 'sword_stone',  station: 'bench',   weapon: 'stone_sword', inputs: { planks: 2, rock: 3 } },
+    { id: 'sword_iron',   station: 'bench',   weapon: 'iron_sword',  inputs: { planks: 2, iron: 4 } },
+    { id: 'bow',          station: 'bench',   weapon: 'bow',         inputs: { planks: 3, copper: 2 } },
+    { id: 'pick_stone',   station: 'bench',   pick: 1, inputs: { planks: 3, coal: 2 } },
+    { id: 'pick_iron',    station: 'bench',   pick: 2, inputs: { planks: 2, iron: 3 } },
+    { id: 'pick_gold',    station: 'bench',   pick: 3, inputs: { gold: 4, iron: 2 } },
+    { id: 'pick_diamond', station: 'bench',   pick: 4, inputs: { diamond: 3, gold: 2, planks: 2 } },
+    // Four
+    { id: 'glass',        station: 'furnace', out: 'glass',  qty: 2, inputs: { sand: 2 } },
+    { id: 'bricks',       station: 'furnace', out: 'bricks', qty: 2, inputs: { rock: 2 } },
+    { id: 'cooked_meat',  station: 'furnace', mat: 'cooked_meat', qty: 2, inputs: { raw_meat: 1, coal: 1 } },
 ];
 
 // Butin d'un coffre (Phase 2) : deux tirages pondérés par coffre
@@ -187,6 +199,8 @@ LM.EVENTS = [
     { id: 'monster_week',  metric: 'kill',         target: 30, coinMul: 2, reward: { coins: 150, badge: 'badge_hunter' } },
     { id: 'lorenite_week', metric: 'ore:lorenite', target: 3,  bonusOre: 'diamond', bonusChance: 0.2, coinMul: 1, reward: { coins: 300, badge: 'badge_lorenite' } },
     { id: 'boss_week',     metric: 'boss',         target: 2,  coinMul: 1.5, reward: { coins: 250, badge: 'badge_boss' } },
+    { id: 'blood_moon',    metric: 'kill',         target: 60, coinMul: 2, spawnMul: 2, reward: { coins: 200, badge: 'badge_blood' } },
+    { id: 'gold_rush',     metric: 'ore:gold',     target: 15, bonusOre: 'gold', bonusChance: 0.5, coinMul: 1.5, reward: { coins: 200, badge: 'badge_gold' } },
 ];
 
 // ------------------------------------------------------------
@@ -253,3 +267,11 @@ LM.QUESTS = [
     { id: 'q_gold',   type: 'mine',  targets: ['gold_ore'],      count: 5,  reward: { coins: 60 } },
     { id: 'q_rich',   type: 'earn',  count: 500,                 reward: { coins: 100 } },
 ];
+
+// ------------------------------------------------------------
+// MATÉRIAUX (animaux), ARMURE, BONUS DE CONNEXION, CLASSEMENTS
+// ------------------------------------------------------------
+LM.MATS = ['wool', 'leather', 'raw_meat', 'cooked_meat'];
+LM.MAT_COLORS = { wool: '#f4f4f4', leather: '#8b5a2b', raw_meat: '#d9534f', cooked_meat: '#8b4513', armor: '#7a4f2a' };
+LM.LOGIN_REWARDS = [25, 30, 40, 50, 60, 80, 150];
+LM.LEADERBOARDS = { depth: 'lorenmine_depth', lorenite: 'lorenmine_lorenite' };
