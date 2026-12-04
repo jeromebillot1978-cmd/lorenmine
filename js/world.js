@@ -245,6 +245,7 @@
 
         // ---------------- Génération d'une zone ----------------
         _height(x, z) {
+            if (this.mode === 'creative') return LM.FLAT_H;     // 3.0 : Monde plat
             const k = x + ',' + z;
             let h = this._heightCache.get(k);
             if (h === undefined) {
@@ -266,6 +267,15 @@
                 data[i] = id;
                 if (id && y > yHi) yHi = y;
             };
+            // 3.0 — Monde plat : socle, 3 couches de terre, herbe. Ni arbres, ni grottes, ni structures.
+            const flat = this.mode === 'creative';
+            if (flat) {
+                for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
+                    set(lx, 0, lz, ID.bedrock);
+                    for (let y = 1; y < LM.FLAT_H; y++) set(lx, y, lz, ID.dirt);
+                    set(lx, LM.FLAT_H, lz, ID.grass);
+                }
+            } else {
             const tox = this.toxicCenters(bx, bz);      // poches de gaz qui touchent cette zone
             for (let lz = 0; lz < CS; lz++) {
                 for (let lx = 0; lx < CS; lx++) {
@@ -370,6 +380,7 @@
             if (LM.missions) LM.missions.buildRelics(bx, bz, set, this._poiSkip.has(this.chunkKey(cx, cz)));
             // Comptoir du marchand (mode Survival)
             if (this.base) this._buildBase(bx, bz, set);
+            }   // fin du relief normal (pas en Monde plat)
             // Modifications du joueur (prioritaires)
             const m = this.mods.get(this.chunkKey(cx, cz));
             if (m) {
@@ -469,6 +480,7 @@
             return poi;
         },
         poisNear(x, z, r) {
+            if (this.mode === 'creative') return [];     // 3.0 : aucun lieu ni décor de lieu en Monde plat
             const out = [], cell = this.POI_CELL;
             for (let j = Math.floor((z - r - 12) / cell); j <= Math.floor((z + r + 12) / cell); j++)
                 for (let i = Math.floor((x - r - 12) / cell); i <= Math.floor((x + r + 12) / cell); i++) {
@@ -478,6 +490,7 @@
             return out;
         },
         allPois() {
+            if (this.mode === 'creative') return [];     // 3.0 : Monde plat
             const out = [], cell = this.POI_CELL, n = Math.ceil(C.WORLD_RADIUS / cell);
             for (let j = -n; j < n; j++) for (let i = -n; i < n; i++) { const p = this.poiAtCell(i, j); if (p) out.push(p); }
             return out;

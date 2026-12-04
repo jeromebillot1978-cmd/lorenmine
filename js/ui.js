@@ -231,7 +231,7 @@ LM.ui = {
             img.alt = '';
             slot.appendChild(img);
             if (!g.touchMode && i < 9) { const n = document.createElement('span'); n.className = 'num'; n.textContent = i + 1; slot.appendChild(n); }
-            if (g.mode !== 'creative') { const c = document.createElement('span'); c.className = 'count'; c.textContent = g.inv[key] || 0; slot.appendChild(c); }
+            { const c = document.createElement('span'); c.className = 'count'; c.textContent = g.inv[key] || 0; slot.appendChild(c); }
             const pick = (e) => { e.preventDefault(); e.stopPropagation(); g.selectItem(key); };
             slot.addEventListener('click', pick);
             slot.addEventListener('touchstart', pick, { passive: false });
@@ -301,14 +301,30 @@ LM.ui = {
         });
         const list = this.$('bag-items');
         list.innerHTML = '';
-        const keys = creative ? LM.CREATIVE_BLOCKS.concat(g.creativeUnlocks || []) : Object.keys(g.inv).filter(k => g.inv[k] > 0);
+        const keys = creative ? g.flatBlocks() : Object.keys(g.inv).filter(k => g.inv[k] > 0);
+        // 3.0 — Monde plat : bouton pub « kit complet » en haut de la liste
+        const adOk = creative && LM.platform.rewardedSupported;
+        if (adOk) {
+            const kit = document.createElement('button');
+            kit.className = 'btn ad flat-kit';
+            kit.textContent = LM.t('flat.kitBtn', { n: LM.FLAT_KIT_AD });
+            kit.addEventListener('click', () => g.flatAd(null));
+            list.appendChild(kit);
+        }
         if (!keys.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = LM.t('bag.empty'); list.appendChild(p); }
         keys.forEach(k => {
             const placeable = !!LM.BLOCK_ID[k];
-            const sub = creative ? '' : '×' + g.inv[k] + (LM.ORES[k] ? ' · ' + LM.t('shop.each', { n: LM.ORES[k].price }) : '');
+            const sub = creative ? '×' + (g.inv[k] || 0) : '×' + g.inv[k] + (LM.ORES[k] ? ' · ' + LM.t('shop.each', { n: LM.ORES[k].price }) : '');
             const card = this._card(k, LM.t('item.' + k), sub, g.selected === k);
             if (placeable) card.addEventListener('click', () => { g.selectItem(k); this.renderBag(); });
             else card.classList.add('static');
+            if (creative && !(g.inv[k] > 0)) card.classList.add('empty');
+            if (adOk) {     // pastille « pub +64 » sur chaque bloc
+                const a = document.createElement('span');
+                a.className = 'flat-ad'; a.textContent = LM.t('flat.packBtn', { n: LM.FLAT_PACK });
+                a.addEventListener('click', (e) => { e.stopPropagation(); g.flatAd(k); });
+                card.appendChild(a);
+            }
             list.appendChild(card);
         });
         this.$('btn-home').style.display = creative ? 'none' : '';
@@ -865,8 +881,8 @@ LM.ui = {
             let color = this._minimapColors.get(key);
             if (!color) {
                 const b = LM.world.getBiome(cx * CS + 8, cz * CS + 8);
-                color = { plains: '#4f7f3a', forest: '#2f5f2f', hills: '#6f6a3c', mountains: '#8a8a8a' }[b];
-                this._minimapColors.set(key, color);
+                color = LM.world.mode === 'creative' ? '#4f7f3a' : { plains: '#4f7f3a', forest: '#2f5f2f', hills: '#6f6a3c', mountains: '#8a8a8a' }[b];   // 3.0 : Monde plat tout vert
+                if (LM.world.mode === 'survival') this._minimapColors.set(key, color);
             }
             ctx.fillStyle = color;
             const sx = half + (cx * CS - px) * scale, sz = half + (cz * CS - pz) * scale;

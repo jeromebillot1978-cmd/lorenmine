@@ -10,8 +10,12 @@ LM.save = {
         settings: 'lorenmine_settings',
         survival: 'lorenmine_survival',
         survivalWorld: 'lorenmine_survival_world',
-        creative: 'lorenmine_creative',
-        creativeWorld: 'lorenmine_creative_world',
+        // 3.0 : le mode « creative » est devenu le Monde plat → nouvelles clés.
+        // L'ancien monde Créatif reste intact dans 'lorenmine_creative' / 'lorenmine_creative_world'.
+        creative: 'lorenmine_flat',
+        creativeWorld: 'lorenmine_flat_world',
+        oldCreative: 'lorenmine_creative',
+        oldCreativeWorld: 'lorenmine_creative_world',
         legacy: 'lorenmine_v8',
         legacyWorld: 'lorenmine_v8_world',
         migrated: 'lorenmine_migrated_v8',
@@ -89,10 +93,10 @@ LM.save = {
         const oldWorld = this._read(this.KEYS.legacyWorld);
         LM.platform.storage.set(this.KEYS.migrated, '1');
         if (!old && !oldWorld) return false;
-        if (!this._read(this.KEYS.creative)) {
+        if (!this._read(this.KEYS.oldCreative)) {
             const p = (old && old.player) || {};
             const oldWeapon = old && old.equipped && LM.WEAPONS[old.equipped.key] ? old.equipped.key : 'wood_sword';
-            this._write(this.KEYS.creative, {
+            this._write(this.KEYS.oldCreative, {
                 v: 1,
                 pos: [(p.x ?? 0.5) + 0.5, (p.y ?? 30) - 0.35, (p.z ?? 0.5) + 0.5],
                 yaw: 0, pitch: 0,
@@ -104,8 +108,8 @@ LM.save = {
                 migrated: true,
             });
         }
-        if (oldWorld && oldWorld.modifications && !this._read(this.KEYS.creativeWorld)) {
-            this._write(this.KEYS.creativeWorld, { v: 1, modifications: oldWorld.modifications });
+        if (oldWorld && oldWorld.modifications && !this._read(this.KEYS.oldCreativeWorld)) {
+            this._write(this.KEYS.oldCreativeWorld, { v: 1, modifications: oldWorld.modifications });
         }
         // Les anciens réglages utiles sont repris
         if (old && old.settings) {

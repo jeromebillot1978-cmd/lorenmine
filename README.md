@@ -35,6 +35,15 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
   Progression dans la sauvegarde (`stats.tutorial`) ; les joueurs existants ne le voient pas.
 - **Coffre quotidien** pour les joueurs qui reviennent, qui grossit avec la **série de jours consécutifs** (affichée dans le menu pause).
 
+## Nouveautés 3.0 — Monde plat (remplace le Créatif)
+- Terrain entièrement plat (comme le « Superflat » de Minecraft) : socle, 3 couches de terre, herbe. Pas d'arbres, de grottes ni de structures.
+- On vole et on ne subit pas de dégâts, mais les blocs sont limités : kit de départ (planches, pierre, terre, verre, torches…), et casser un bloc le rend.
+- Pubs récompensées (jamais imposées), dans le sac (E) :
+  - « Pub +64 » sur chaque bloc (emplacement `build_pack`) ;
+  - « Pub : kit complet » = +32 de chaque bloc de base (`build_kit`).
+- Toutes les 2 minutes, une caisse de construction : 16 de 3 blocs et un nouveau bloc débloqué ; la pub double tout (`creative_unlock`).
+- Nouvelle sauvegarde (`lorenmine_flat`) ; l'ancien monde Créatif reste intact dans le stockage (`lorenmine_creative`).
+
 ## Nouveautés 2.9 — tutoriel des missions et aide par pub
 - Présentation des missions dans le cadre néon du tutoriel, une seule fois, quand l'écran est libre (après le tutoriel de départ, ou pour les anciens joueurs).
 - À chaque mission accomplie (après avoir réclamé la récompense) : fenêtre « Mission accomplie » qui explique la mission suivante (objectif, astuce, récompense), ou indique les mondes restants.

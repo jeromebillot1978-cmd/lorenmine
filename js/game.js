@@ -170,6 +170,7 @@ LM.game = {
         const mods = fresh ? {} : LM.save.loadWorld(mode);
         LM.world.renderDistance = this.settings.renderDistance;
         LM.world.init(this.scene, mode, mods);
+        if (LM.ui._minimapColors) LM.ui._minimapColors.clear();     // 3.0 : couleurs de la mini-carte propres à chaque monde
         if (!LM.decor._ready) LM.decor.init(this.scene); else LM.decor.reset();   // décor vivant (après le monde : lieux rares)
         this._resetState(mode);
         if (data) this._applySave(data);
@@ -226,6 +227,7 @@ LM.game = {
         Object.assign(this, LM.camp.defaults());       // camp, buildings, mineraiDex, collectionProgress
         this.creativeUnlocks = [];
         this._creaT = 0;
+        if (mode === 'creative') this.inv = Object.assign({}, LM.FLAT_KIT);   // 3.0 : kit de départ du Monde plat
         this.dayTime = LM.CFG.START_TIME;
         this.cycleAuto = true;
         this.weather = 'clear';
@@ -266,7 +268,10 @@ LM.game = {
         } else {
             // 2.3 : blocs débloqués en Créatif (clé absente des anciennes sauvegardes → aucun)
             this.creativeUnlocks = Array.isArray(d.creativeUnlocks) ? d.creativeUnlocks.filter(k => LM.CREATIVE_UNLOCKS.includes(k)) : [];
-            this.selected = d.selected && LM.BLOCK_ID[d.selected] ? d.selected : 'dirt';
+            this.inv = {};
+            if (d.inv) for (const k in d.inv) if (d.inv[k] > 0 && LM.BLOCK_ID[k]) this.inv[k] = Math.floor(d.inv[k]);
+            else if (!d.inv) this.inv = Object.assign({}, LM.FLAT_KIT);
+            this.selected = d.selected && this.inv[d.selected] > 0 ? d.selected : (this.hotbarItems()[0] || null);
             this.weapon = d.weapon && LM.WEAPONS[d.weapon] ? d.weapon : 'wood_sword';
             LM.player.flying = d.flying !== undefined ? !!d.flying : true;
         }
@@ -288,7 +293,7 @@ LM.game = {
     _serialize() {
         const P = LM.player;
         const base = { v: 1, pos: [P.pos.x, P.pos.y, P.pos.z], yaw: P.yaw, pitch: P.pitch, dayTime: this.dayTime, cycleAuto: this.cycleAuto, weather: this.weather, selected: this.selected, weapon: this.weapon };
-        if (this.mode === 'creative') return Object.assign(base, { flying: P.flying, creativeUnlocks: this.creativeUnlocks || [] });
+        if (this.mode === 'creative') return Object.assign(base, { flying: P.flying, creativeUnlocks: this.creativeUnlocks || [], inv: this.inv });
         return Object.assign(base, {
             coins: this.coins, health: this.dead ? this.maxHealth() : this.health, healthLevel: this.healthLevel,
             backpack: this.backpack, pickaxe: this.pickaxe, inv: this.inv, mats: this.mats, armor: this.armor, weapons: this.weapons, ammo: this.ammo,
@@ -495,8 +500,29 @@ LM.game = {
     weaponDef() { return this.weapon ? LM.WEAPONS[this.weapon] : LM.FIST; },
 
     hotbarItems() {
-        if (this.mode === 'creative') return (this.creativeUnlocks || []).slice(-3).reverse().concat(LM.CREATIVE_BLOCKS, (this.creativeUnlocks || []).slice(0, -3));   // les 3 derniers blocs débloqués en premier
+        if (this.mode === 'creative') return this.flatBlocks().filter(k => this.inv[k] > 0);   // 3.0 : seulement les blocs qu'on a
         return LM.CREATIVE_BLOCKS.filter(k => this.inv[k] > 0);
+    },
+
+    // 3.0 — Monde plat : blocs disponibles (les 3 derniers débloqués en premier)
+    flatBlocks() { const u = this.creativeUnlocks || []; return u.slice(-3).reverse().concat(LM.CREATIVE_BLOCKS, u.slice(0, -3)); },
+    // Pub récompensée : +64 d'un bloc, ou le kit complet (+32 de chaque bloc de base)
+    async flatAd(key) {
+        if (this.mode !== 'creative' || this._flatBusy) return;
+        if (!LM.platform.rewardedSupported) { LM.ui.toast(LM.t('msg.adUnavailable'), 'warn'); return; }
+        this._flatBusy = true;
+        const ok = await LM.platform.rewarded(key ? 'build_pack' : 'build_kit');
+        this._flatBusy = false;
+        if (!ok) { LM.ui.toast(LM.t('msg.adUnavailable'), 'warn'); return; }
+        const add = key ? { [key]: LM.FLAT_PACK } : Object.fromEntries(LM.CREATIVE_BLOCKS.map(k => [k, LM.FLAT_KIT_AD]));
+        for (const k in add) this.addItem(k, add[k]);
+        if (key) this.selected = key;
+        LM.platform.track(key ? 'build_pack' : 'build_kit', { block: key || 'all' });
+        LM.ui.toast(key ? LM.t('flat.gotPack', { n: LM.FLAT_PACK, item: LM.t('item.' + key) }) : LM.t('flat.gotKit', { n: LM.FLAT_KIT_AD }), 'gold');
+        LM.audio.play('pickup');
+        LM.ui.renderHotbar();
+        if (LM.ui.isOpen('panel-bag')) LM.ui.renderBag();
+        this.saveGame();
     },
 
     // Craft : consomme les ingrédients et donne le résultat ; rien n'est pris si le sac est plein
@@ -539,7 +565,14 @@ LM.game = {
     },
 
     addItem(key, n) {
-        if (this.mode === 'creative') return n;
+        if (this.mode === 'creative') {      // 3.0 : Monde plat, pas de limite de sac
+            if (!LM.BLOCK_ID[key]) return n;
+            const had = this.inv[key] > 0;
+            this.inv[key] = (this.inv[key] || 0) + n;
+            if (!this.selected) this.selected = key;
+            if (!had) LM.ui.renderHotbar(); else this._hotbarDirty = true;
+            return n;
+        }
         const free = this.packCapacity() - this.packUsed();
         const add = Math.min(n, free);
         if (add <= 0) { this._msg('full', LM.t('msg.packFull'), 'warn', 3); return 0; }
@@ -552,7 +585,6 @@ LM.game = {
     },
 
     removeItem(key, n) {
-        if (this.mode === 'creative') return true;
         if ((this.inv[key] || 0) < n) return false;
         this.inv[key] -= n;
         if (this.inv[key] <= 0) {
@@ -564,7 +596,7 @@ LM.game = {
     },
 
     selectItem(key) {
-        if (this.mode === 'survival' && !(this.inv[key] > 0)) return;
+        if (!(this.inv[key] > 0)) return;
         this.selected = key;
         LM.ui.renderHotbar();
         LM.ui.showItemName(LM.t('item.' + key));
@@ -665,6 +697,7 @@ LM.game = {
         if (this.mining.key !== key) { this.mining.key = key; this.mining.progress = 0; this.mining.soundT = 0; }
         if (def.key === 'trader') { this.tryOpenShop(true); LM.input.primary = false; LM.input.touchPrimary = false; return; }
         if (this.mode === 'creative') {
+            if (def.hard === Infinity) { this._msg('unbreak', LM.t('msg.unbreakable'), 'warn', 2); return; }   // socle du Monde plat
             // Comme l'ancien jeu : casse immédiate (cadence limitée quand on maintient)
             this.mining.progress += dt;
             if (this.mining.progress === dt || this.mining.progress > 0.22) { this.mining.progress = 0.0001; this._break(hit, def); }
@@ -691,7 +724,11 @@ LM.game = {
         this._worldDirty = true;
         this._particles(hit.id);
         if (def.light) this._lightsT = 0;
-        if (this.mode === 'creative') { LM.audio.play('break'); return; }
+        if (this.mode === 'creative') {      // 3.0 : le bloc cassé revient dans le sac
+            LM.audio.play('break');
+            if (def.render !== 'liquid' && LM.BLOCK_ID[def.key]) this.addItem(def.key, 1);
+            return;
+        }
         this.stats.mined++;
         if (-hit.y > (this.stats.maxDepth || 0)) {
             this.stats.maxDepth = -hit.y;
@@ -864,19 +901,19 @@ LM.game = {
         if (hit && LM.BLOCKS[hit.id].key === 'trader') { this.tryOpenShop(true); return; }
         if (hit && LM.BLOCKS[hit.id].key === 'chest') { this.openChest(hit); return; }
         if (hit && this.mode === 'survival' && (LM.BLOCKS[hit.id].key === 'workbench' || LM.BLOCKS[hit.id].key === 'furnace')) { LM.ui.openStation(LM.BLOCKS[hit.id].key); return; }
-        if (!this.selected) { this._msg('noplace', LM.t('msg.nothingToPlace'), 'warn', 2); return; }
+        if (!this.selected) { this._msg('noplace', LM.t(this.mode === 'creative' ? 'flat.empty' : 'msg.nothingToPlace'), 'warn', 3); return; }
         this.placeBlock(this.selected);
     },
 
     placeTorch() {
-        if (this.mode === 'survival' && !(this.inv.torch > 0)) { this._msg('notorch', LM.t('msg.noTorch'), 'warn', 2); return; }
+        if (!(this.inv.torch > 0)) { this._msg('notorch', LM.t(this.mode === 'creative' ? 'flat.empty' : 'msg.noTorch'), 'warn', 2); return; }
         this.placeBlock('torch');
     },
 
     placeBlock(key) {
         const hit = this._target;
         if (!hit) return false;
-        if (this.mode === 'survival' && !(this.inv[key] > 0)) return false;
+        if (!(this.inv[key] > 0)) return false;
         const x = hit.x + hit.nx, y = hit.y + hit.ny, z = hit.z + hit.nz;
         if (LM.world.get(x, y, z) !== 0) return false;
         const id = LM.BLOCK_ID[key];
@@ -1867,18 +1904,22 @@ LM.game = {
     },
     claimPlayBonus() { if (LM.rewards.current) LM.rewards.claim(false); },
     // 2.3 — Créatif : toutes les 2 minutes, un nouveau bloc à débloquer (Réclamer = 1, pub récompensée = 2)
-    _creativeLeft() { return this.creativeUnlocks.length >= LM.CREATIVE_UNLOCKS.length ? null : LM.rewards.current ? 0 : Math.max(0, LM.CREATIVE_UNLOCK_EVERY - this._creaT); },
+    _creativeLeft() { return LM.rewards.current ? 0 : Math.max(0, LM.CREATIVE_UNLOCK_EVERY - this._creaT); },   // 3.0 : la caisse revient toujours
     _creativeReward(dt) {
         LM.rewards.tick(dt);
         const next = LM.CREATIVE_UNLOCKS.filter(k => !this.creativeUnlocks.includes(k));
-        if (!next.length || LM.rewards.current) return;
+        if (LM.rewards.current) return;
         this._creaT += dt;
         if (this._creaT < LM.CREATIVE_UNLOCK_EVERY) return;
         this._creaT = 0;
-        LM.rewards.offer({ kind: 'creative', title: LM.t('reward.creative'), unlock: next.slice(0, 2), placement: 'creative_unlock' });
+        // 3.0 : caisse de construction = 1 nouveau bloc (+16) et 16 de 3 blocs ; la pub double tout
+        const pool = this.flatBlocks();
+        const items = {};
+        for (let i = 0; i < 3; i++) items[pool[Math.floor(Math.random() * pool.length)]] = LM.FLAT_CRATE;
+        LM.rewards.offer({ kind: 'creative', title: LM.t('reward.creative'), unlock: next.slice(0, 2), items, placement: 'creative_unlock' });
     },
     unlockCreative(list) {
-        for (const k of list) if (!this.creativeUnlocks.includes(k)) this.creativeUnlocks.push(k);
+        for (const k of list) { if (!this.creativeUnlocks.includes(k)) this.creativeUnlocks.push(k); this.addItem(k, LM.FLAT_CRATE); }
         if (list.length) this.selected = list[list.length - 1];      // le nouveau bloc est tout de suite en main
         LM.ui.renderHotbar();
         if (LM.ui.isOpen('panel-bag')) LM.ui.renderBag();

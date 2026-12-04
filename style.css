@@ -655,3 +655,12 @@ body.tuto #play-bonus { top: calc(var(--gap) + var(--safe-t) + 118px); }
 .tt-ad + .tt-continue, #panel-tuto .tt-ad ~ * { animation: none; }
 #panel-tuto .tt-frame { max-height: 92vh; overflow-y: auto; }
 .bld .btn.ad { grid-column: 1 / -1; margin-top: 6px; background: linear-gradient(90deg, #ff2bd6, #b45cff); color: #fff; border: 0; }
+
+/* 3.0 : Monde plat — boutons pub dans le sac */
+#bag-items .flat-kit { grid-column: 1 / -1; width: 100%; padding: 10px; font-weight: 900; color: #fff; border: 0; border-radius: 10px; cursor: pointer;
+  background: linear-gradient(90deg, #ff2bd6, #b45cff); box-shadow: 0 0 14px rgba(255,43,214,.45); }
+#bag-items .flat-kit::before, #bag-items .flat-ad::before { content: '▶ '; }
+#bag-items .card { position: relative; }
+#bag-items .card.empty img { filter: grayscale(1) opacity(.45); }
+#bag-items .flat-ad { display: block; margin-top: 4px; padding: 3px 6px; font-size: 11px; font-weight: 900; color: #fff; border-radius: 6px; background: #c13bd8; cursor: pointer; }
+#bag-items .flat-ad:hover { background: #ff2bd6; }

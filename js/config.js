@@ -5,7 +5,7 @@
 'use strict';
 window.LM = window.LM || {};
 
-LM.VERSION = '2.9.0';
+LM.VERSION = '3.0.0';
 
 LM.CFG = {
     CHUNK: 16,
@@ -100,6 +100,13 @@ LM.CREATIVE_BLOCKS = ['dirt', 'grass', 'stone', 'rock', 'sand', 'snow', 'oak_woo
 LM.CREATIVE_UNLOCKS = ['mossy_bricks', 'apple_leaves', 'basalt', 'crystal_block', 'obsidian', 'chest', 'cactus', 'workbench', 'furnace',
     'coal_ore', 'copper_ore', 'iron_ore', 'gold_ore', 'ruby_ore', 'diamond_ore', 'lorenite_ore', 'toxic_rock', 'lava'];
 LM.CREATIVE_UNLOCK_EVERY = 120;
+// 3.0 — Monde plat (remplace le Créatif) : terrain plat, blocs en quantité limitée.
+// Casser un bloc le rend ; les pubs récompensées (jamais imposées) donnent des blocs en plus.
+LM.FLAT_H = 4;                                   // herbe à Y 4, terre dessous, socle à Y 0
+LM.FLAT_KIT = { dirt: 64, grass: 32, planks: 64, stone: 64, oak_wood: 32, glass: 16, torch: 16, sand: 32, bricks: 24, leaves: 16, rock: 16, snow: 16 };
+LM.FLAT_PACK = 64;                               // pub sur un bloc : +64
+LM.FLAT_KIT_AD = 32;                             // pub « kit complet » : +32 de chaque bloc de base
+LM.FLAT_CRATE = 16;                              // caisse toutes les 2 min : +16 de 3 blocs (×2 avec la pub)
 
 // ------------------------------------------------------------
 // MINERAIS (objets vendables) — prix de revente en pièces

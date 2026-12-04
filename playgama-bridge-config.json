@@ -59,6 +59,12 @@
                 },
                 {
                     "id": "mission_finish"
+                },
+                {
+                    "id": "build_pack"
+                },
+                {
+                    "id": "build_kit"
                 }
             ]
         },

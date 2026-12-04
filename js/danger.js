@@ -40,7 +40,12 @@ LM.rewards = {
     // Donne la récompense ; le surplus de minerais qui ne rentre pas dans le sac est vendu automatiquement
     _grant(r, mult) {
         const g = LM.game;
-        if (r.unlock) { g.unlockCreative(r.unlock.slice(0, mult)); return; }     // Créatif : blocs débloqués
+        if (r.unlock) {     // Monde plat : blocs débloqués (+16 chacun) et caisse de construction
+            g.unlockCreative(r.unlock.slice(0, mult));
+            for (const k in (r.items || {})) g.addItem(k, r.items[k] * mult);
+            LM.ui.renderHotbar(); if (LM.ui.isOpen('panel-bag')) LM.ui.renderBag();
+            g._saveSoon(); return;
+        }
         if (r.dogRevive) { if (mult > 1) LM.dog.revive(true); return; }          // chien : pub = tout de suite, sinon il revient seul
         let sold = 0;
         if (r.coins) g.addCoins(r.coins * mult);
@@ -71,7 +76,7 @@ LM.rewards = {
         }
         this._grant(r, mult);
         if (r.dogRevive) { if (this.current === r) this._next(); return; }
-        LM.ui.toast(LM.t(r.unlock ? 'reward.unlocked' : mult > 1 ? 'reward.gotDouble' : 'reward.got', { r: this.describe(r, mult) }), 'gold');
+        LM.ui.toast(LM.t(r.unlock && r.unlock.length ? 'reward.unlocked' : mult > 1 ? 'reward.gotDouble' : 'reward.got', { r: this.describe(r, mult) }), 'gold');
         this._next();
     },
     clear() { this.queue = []; this.current = null; this._busy = false; LM.ui.renderReward(null); },

@@ -242,7 +242,8 @@ LM.decor = (function () {
             const survival = W.mode === 'survival';
             const yTop = Math.min(C.Y_MAX - 1, ch.yHi);
             const surfaces = new Set([ID.grass, ID.sand, ID.snow, ID.stone, ID.basalt, ID.dirt, ID.lava]);
-            for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
+            const nz = W.mode === 'creative' ? 0 : CS;     // 3.0 : Monde plat sans décor (herbes, arbres, rochers)
+            for (let lz = 0; lz < nz; lz++) for (let lx = 0; lx < CS; lx++) {
                 const x = bx + lx, z = bz + lz;
                 let y = yTop, id = 0;
                 for (; y > YMIN; y--) { id = data[(y - YMIN) * LAYER + lz * CS + lx]; if (id) break; }
