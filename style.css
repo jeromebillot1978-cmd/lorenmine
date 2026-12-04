@@ -573,3 +573,9 @@ body.dying::after { opacity: 1; transition: opacity 1.2s; background: radial-gra
 @keyframes campPulse { 50% { box-shadow: 0 0 0 6px rgba(242,193,46,.35), 0 0 18px rgba(242,193,46,.6); } }
 .pause-tomorrow { margin: 4px 0 8px; padding: 6px 10px; border-radius: 10px; background: rgba(242,193,46,.12); border: 1px solid var(--gold-soft); color: var(--gold); font-weight: 800; font-size: 13px; text-align: center; }
 .pause-tomorrow[hidden] { display: none; }
+
+/* 2.5 : étoiles et chien */
+#pet-chip { margin-top: 4px; text-align: center; font-size: 12px; font-weight: 900; color: #ffe14a; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+#pet-chip[hidden] { display: none; }
+#pet-chip.dog { color: #ffd6a0; }
+body.touch #pet-chip { font-size: 11px; }

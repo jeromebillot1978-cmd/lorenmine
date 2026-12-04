@@ -50,6 +50,9 @@
                 },
                 {
                     "id": "offline_bonus"
+                },
+                {
+                    "id": "dog_revive"
                 }
             ]
         }

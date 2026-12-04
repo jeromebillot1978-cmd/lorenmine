@@ -723,6 +723,12 @@ LM.ui = {
         };
         if (r.coins) add('coin', r.coins);
         for (const k in (r.items || {})) add(k, r.items[k]);
+        if (r.dogRevive) {          // chien blessé
+            const s = document.createElement('span'); s.className = 'rw-item rw-block';
+            const im = document.createElement('img'); im.src = LM.tex.icon('heart'); im.alt = '';
+            const b = document.createElement('b'); b.textContent = LM.t('dog.downText');
+            s.append(im, b); loot.appendChild(s);
+        }
         // Créatif : nouveau(x) bloc(s) — le second seulement avec la pub
         (r.unlock || []).forEach((k, i) => {
             const s = document.createElement('span'); s.className = 'rw-item rw-block' + (i ? ' rw-bonus' : '');
@@ -733,10 +739,10 @@ LM.ui = {
             loot.appendChild(s);
         });
         const keys = !LM.game.touchMode;
-        el.querySelector('.rw-claim-txt').textContent = LM.t('reward.claim') + (keys ? ' [' + this.keyLabel('KeyV') + ']' : '');
+        el.querySelector('.rw-claim-txt').textContent = (r.dogRevive ? LM.t('dog.wait') : LM.t('reward.claim')) + (keys ? ' [' + this.keyLabel('KeyV') + ']' : '');
         const ad = this.$('reward-ad');
         ad.disabled = !!busy || !LM.platform.active;
-        el.querySelector('.rw-ad-txt').textContent = !LM.platform.active ? LM.t('death.adUnavailable') : LM.t('reward.ad') + (keys ? ' [' + this.keyLabel('KeyX') + ']' : '');
+        el.querySelector('.rw-ad-txt').textContent = !LM.platform.active ? LM.t('death.adUnavailable') : (r.dogRevive ? LM.t('dog.adRevive') : LM.t('reward.ad')) + (keys ? ' [' + this.keyLabel('KeyX') + ']' : '');
         this.$('reward-claim').disabled = !!busy;
         // barre de temps avant réclamation automatique
         const bar = el.querySelector('.rw-timer div');
@@ -815,6 +821,20 @@ LM.ui = {
             ctx.lineWidth = 1.5;
             ctx.beginPath(); ctx.rect(bx - 4, bz - 4, 8, 8); ctx.fill(); ctx.stroke();
             if (!out) { ctx.fillStyle = '#5a3a12'; ctx.fillRect(bx - 1, bz - 1, 2, 2); }
+        }
+        // 2.5 : étoiles à trouver (sur le bord quand elles sont loin) et chien
+        const marks = LM.dog && LM.game.mode === 'survival' ? LM.dog.minimapMarks() : { stars: [] };
+        for (const st of marks.stars) {
+            let sx = half + (st.x - px) * scale, sz = half + (st.z - pz) * scale;
+            sx = Math.max(6, Math.min(S - 6, sx)); sz = Math.max(6, Math.min(S - 6, sz));
+            ctx.fillStyle = '#ffe14a'; ctx.strokeStyle = '#5a3a00'; ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 2.2 : 5; ctx.lineTo(sx + Math.cos(a) * r, sz + Math.sin(a) * r); }
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        if (marks.dog) {
+            const sx = half + (marks.dog.x - px) * scale, sz = half + (marks.dog.z - pz) * scale;
+            ctx.fillStyle = '#c98a4a'; ctx.beginPath(); ctx.arc(sx, sz, 3, 0, Math.PI * 2); ctx.fill();
         }
         ctx.fillStyle = '#ff4040';
         for (const m of monsters) {

@@ -55,6 +55,7 @@ LM.game = {
         LM.ui.init();
         LM.entities.init(this.scene);
         LM.danger.init(this.scene);       // 2.3 : dangers, événements, récompenses de survie
+        LM.dog.init(this.scene);          // 2.5 : étoiles et chien fidèle
         LM.player.init();
         LM.input.init(this.renderer.domElement);
         this._bindInput();
@@ -194,6 +195,7 @@ LM.game = {
         this.wasNight = this.isNight();
         this._worldDirty = false;
         LM.onboard.start(this.scene);          // 2.4 : accueil, coffre de bienvenue, production hors-ligne
+        LM.dog.start();                        // 2.5 : étoiles restantes et chien
 
         this.applySettings();
         LM.ui.updateCoins(this.coins);
@@ -1983,7 +1985,7 @@ LM.game = {
             });
             this._updateTime(dt);
             this.stats.playTime += dt;
-            if (this.mode === 'survival' && !this.dead) { if (this.stats.life) this.stats.life.t += dt; LM.danger.update(dt); LM.onboard.update(dt); }
+            if (this.mode === 'survival' && !this.dead) { if (this.stats.life) this.stats.life.t += dt; LM.danger.update(dt); LM.onboard.update(dt); LM.dog.update(dt); }
             if (this.mode === 'creative') this._creativeReward(dt);
             this._checkPlayBonus(dt);
             // Indication près du comptoir

@@ -115,7 +115,7 @@ LM.entities = {
     _createBeastMesh(t) {
         const s = t.size, group = new THREE.Group();
         const bodyMat = new THREE.MeshLambertMaterial({ color: t.color, emissive: 0x110000 });
-        const dark = this._lambert(t.shape === 'quad' ? 0x4a4a4a : t.color);
+        const dark = this._lambert(t.headColor || (t.shape === 'quad' ? 0x4a4a4a : t.color));
         const spider = t.shape === 'spider', scorp = t.shape === 'scorpion';
         const bw = spider ? s * 1.0 : s * 0.7, bl = spider ? s * 1.1 : s * 1.3, bh = spider ? s * 0.55 : s * 0.55;
         const body = new THREE.Mesh(this._box(bw, bh, bl), bodyMat);
