@@ -15,7 +15,7 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
 | Langue | `bridge.platform.language` (anglais par défaut, français) |
 | Sauvegarde | `bridge.storage` uniquement (cache préchargé, écritures groupées) |
 | Pubs récompensées | `revive` (se relever sur place), `survival_bonus`, `quest_reward`, `special_chest`, `bonus_chest`, `sell_double`, `mining_boost`, `daily_double` — icône vidéo, toujours au choix |
-| Pubs imposées | aucune depuis la 2.3 (plus d'interstitiel ni de bannière) |
+| Pubs plein écran | depuis la 2.7, uniquement aux pauses naturelles (`pause_point`) : réapparition au camp, retour au camp, menu pause, fermeture de la boutique ou du camp — 3 min minimum entre deux, rien pendant les 2 premières minutes ni pendant le tutoriel |
 | Classements | Bridge SaaS : `lorenmine_depth` (principal), `lorenmine_lorenite` |
 | Achats | onglet Premium visible seulement si la plateforme propose les achats |
 | Sons | Kenney (CC0), musiques de Tanner Helland (CC BY 4.0, crédits dans les paramètres) |

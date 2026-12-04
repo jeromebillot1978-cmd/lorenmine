@@ -62,7 +62,7 @@ LM.ui = {
         const was = this.openPanel;
         LM.platform.hideBanner();
         this.$(was).classList.remove('open');
-        if (was === 'panel-shop') setTimeout(() => LM.game.naturalBreakAd(), 300);
+        if (was === 'panel-shop' || was === 'panel-camp') setTimeout(() => LM.game.naturalBreakAd(was === 'panel-shop' ? 'shop' : 'camp'), 300);
         this.openPanel = null;
         this.$('modal-backdrop').classList.remove('open');
         // Les sous-panneaux du menu pause reviennent au menu pause

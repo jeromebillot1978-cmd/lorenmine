@@ -362,11 +362,12 @@ LM.game = {
             if (!this.touchMode && !this.dead) LM.input.requestLock(false);
         }
     },
-    openPause() {
+    openPause(noAd) {
         if (this.dead || !this.started) return;
         this.pauseRequested = true;
         LM.ui.open('panel-pause');
         this._refreshPauseMenu();
+        if (!noAd) this.naturalBreakAd('pause');  // pause naturelle : le joueur a lui-même arrêté de jouer
     },
     resume() {
         this.pauseRequested = false;
@@ -389,7 +390,7 @@ LM.game = {
         I.on('canvasClick', () => { if (!this.touchMode && !LM.ui.openPanel && !this.dead) I.requestLock(true); });
         I.on('unlock', () => {
             // Échap pendant le jeu : menu pause (et non un écran figé)
-            if (this.started && !LM.ui.openPanel && !this.dead && !this.touchMode && !LM.platform.adPlaying) this.openPause();
+            if (this.started && !LM.ui.openPanel && !this.dead && !this.touchMode && !LM.platform.adPlaying) this.openPause(true);   // souris libérée (changement d'onglet…) : pas de pub
         });
         I.on('secondary', () => { if (!this.paused) this.useSecondary(); });
         I.on('wheel', (dir) => { if (!this.paused) this.cycleItem(dir); });
@@ -471,7 +472,13 @@ LM.game = {
         $('btn-home').addEventListener('click', () => this.goHome());
         // 2.3 : « Continuer l'aventure ? » — se relever ici (gratuit toutes les 10 min, sinon pub récompensée) ou réapparaître au camp
         $('btn-revive').addEventListener('click', () => this.revive());
-        $('btn-respawn').addEventListener('click', () => { if (this.dead) this.respawn(); });
+        $('btn-respawn').addEventListener('click', async () => {
+            if (!this.dead || this._respawning) return;
+            this._respawning = true;
+            await this.naturalBreakAd('respawn');      // pause naturelle : entre la mort et la réapparition au camp
+            this._respawning = false;
+            if (this.dead) this.respawn();
+        });
         $('reward-claim').addEventListener('click', () => LM.rewards.claim(false));
         $('reward-ad').addEventListener('click', () => LM.rewards.claim(true));
         $('tuto-continue').addEventListener('click', () => LM.tutorial.closeWindow());
@@ -1079,10 +1086,30 @@ LM.game = {
     // Pub interstitielle du lever du jour : jamais en pleine action (règle Playgama).
     // Elle est mise en attente et montrée à la prochaine pause naturelle :
     // fermeture de la boutique ou pause demandée par le joueur. Espacée d'au moins 3 minutes.
-    // 2.3 : plus aucune pub imposée (interstitiel supprimé). Seules restent les pubs récompensées,
-    // toujours au choix du joueur. Fonctions conservées pour les appels existants.
+    // 2.7 : pub plein écran (interstitiel) uniquement aux PAUSES NATURELLES — jamais en pleine action :
+    //   réapparition au camp, retour au camp (H), ouverture du menu pause, fermeture de la boutique ou du camp.
+    // Règles : 3 min minimum entre deux pubs (MIDGAME_AD_DELAY), rien pendant les 2 premières minutes
+    // de jeu ni pendant le tutoriel, et le Bridge Playgama peut encore refuser un appel trop rapproché.
     _midgameAd() {},
-    naturalBreakAd() {},
+    _canBreakAd() {
+        if (!LM.platform.active || !this.started) return false;
+        if ((this._sessionPlay || 0) < 120) return false;                     // laisse le joueur découvrir le jeu
+        if (document.visibilityState !== 'visible' || !document.hasFocus()) return false;   // jamais dans un onglet caché
+        if (LM.tutorial && LM.tutorial.active()) return false;
+        const now = Date.now();
+        return !this._lastMidgameAd || now - this._lastMidgameAd >= LM.CFG.MIDGAME_AD_DELAY * 1000;
+    },
+    // Lance la pub si c'est permis ; la promesse se résout quand le jeu peut continuer
+    async naturalBreakAd(reason) {
+        if (!this._canBreakAd() || this._breakBusy) return false;
+        this._breakBusy = true;
+        this._lastMidgameAd = Date.now();
+        LM.platform.track('interstitial_break', { reason: reason || 'pause', mode: this.mode });
+        const shown = await LM.platform.midgame();
+        this._breakBusy = false;
+        if (!shown) this._lastMidgameAd = Date.now() - (LM.CFG.MIDGAME_AD_DELAY - 30) * 1000;   // refusée : nouvel essai dans 30 s
+        return shown;
+    },
 
     // Événement du week-end : pièces ×1,5 sur les monstres et les ventes (samedi et dimanche)
     eventMultiplier() {
@@ -1378,7 +1405,7 @@ LM.game = {
             LM.ui.toast(LM.t('msg.home'));
             this._saveSoon();
         };
-        go();
+        this.naturalBreakAd('home').then(go);      // pause naturelle : retour au camp
     },
 
     // Bonus de minage +50 % pendant 5 minutes, débloqué par une pub récompensée
