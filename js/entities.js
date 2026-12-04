@@ -272,6 +272,8 @@ LM.entities = {
         const p = e.group.position;
         const nx = p.x + dx, nz = p.z + dz;
         if (!LM.world.isLoaded(nx, nz)) return false;
+        // 2.3.2 : le camp est un refuge — une créature ne peut pas y entrer (elle peut seulement en sortir)
+        if (!e.isAnimal && !e.isCompanion && LM.MONSTERS[e.type] && this._safe && this._safe(nx, nz) && !this._safe(p.x, p.z)) return false;
         const fy = Math.floor(p.y + 0.01);
         if (this._free(nx, fy, nz)) { p.x = nx; p.z = nz; return true; }
         if (e.onGround && this._free(nx, fy + 1, nz) && this._free(p.x, fy + 1, p.z)) { p.x = nx; p.z = nz; p.y = fy + 1; return true; }
@@ -297,6 +299,8 @@ LM.entities = {
         this._updateNpcs(dt, ctx);
         // ctx : { player, isNight, nightCount, survival, damageEnabled, safe(x,z) }
         const P = ctx.player.pos;
+        this._safe = ctx.safe;
+        const playerSafe = ctx.safe(P.x, P.z);
         this._spawnMonsters(dt, ctx);
         this._spawnAnimals(dt, ctx);
 
@@ -321,14 +325,27 @@ LM.entities = {
                 m.bodyMat.emissive.setHex(m.hitFlash > 0 ? 0xff0000 : 0x110000);
             }
             m.attackCd -= dt;
-            if (m.fly) { this._flyTick(m, dt, ctx, dx, dy, dz, dist); continue; }
-            const chasing = (dist < 16 || (m.event && dist < 40)) && Math.abs(dy) < 6 && ctx.damageEnabled;
+            // 2.3.2 : refuge du camp et abandon de la poursuite
+            //  - dans le camp, une créature fuit vers l'extérieur puis disparaît (les boss reculent seulement)
+            //  - si le joueur est dans le camp, plus personne ne le poursuit
+            //  - après 40 s de poursuite sans le toucher, la créature abandonne pendant 25 s
+            const inSafe = !m.boss && ctx.safe(p.x, p.z);
+            if (inSafe) {
+                m.fleeT = (m.fleeT || 0) + dt;
+                if (m.fleeT > 4) { m.remove = true; continue; }
+            } else m.fleeT = 0;
+            if (m.giveUp > 0) m.giveUp -= dt;
+            if (m.fly) { this._flyTick(m, dt, ctx, dx, dy, dz, dist, playerSafe || inSafe || m.giveUp > 0); continue; }
+            const chasing = !playerSafe && !inSafe && !(m.giveUp > 0) && (dist < 16 || (m.event && dist < 40)) && Math.abs(dy) < 6 && ctx.damageEnabled;
+            if (chasing) { m.chaseT = (m.chaseT || 0) + dt; if (m.chaseT > 40 && !m.boss) { m.giveUp = 25; m.chaseT = 0; m.event = null; } }
             let mx = 0, mz = 0;
-            if (chasing) {
+            if (inSafe) { const l = Math.hypot(p.x, p.z) || 1; mx = p.x / l; mz = p.z / l; }      // s'éloigne du comptoir
+            else if (chasing) {
                 if (dist > 1.2) { mx = dx / dist; mz = dz / dist; }
                 else if (m.attackCd <= 0 && Math.abs(dy) < 1.8) {
                     m.attackCd = 1.0;
                     m.armR.rotation.x = -1.5;
+                    m.chaseT = 0;
                     ctx.onPlayerHit(m.damage, m);
                 }
             } else {
@@ -387,13 +404,13 @@ LM.entities = {
     },
 
     // 2.3 — Vol des chauves-souris : tournent autour du joueur puis piquent ; contournent les blocs
-    _flyTick(m, dt, ctx, dx, dy, dz, dist) {
+    _flyTick(m, dt, ctx, dx, dy, dz, dist, calm) {
         const p = m.group.position;
         m.walk += dt * 18;
         const flap = Math.sin(m.walk) * 0.7;
         m.armL.rotation.x = flap; m.armR.rotation.x = flap;
         let tx, ty, tz;
-        const near = dist < 18 && Math.abs(dy) < 8 && ctx.damageEnabled;
+        const near = !calm && dist < 18 && Math.abs(dy) < 8 && ctx.damageEnabled;
         if (near) {
             m.swoop = (m.swoop || 0) - dt;
             if (m.swoop <= 0 && m.attackCd <= 0) { tx = ctx.player.pos.x; ty = ctx.player.pos.y + 1.2; tz = ctx.player.pos.z; }
