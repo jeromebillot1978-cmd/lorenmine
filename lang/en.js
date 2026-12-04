@@ -539,7 +539,10 @@ LM_LANG.en = {
     'dog.adRevive': 'Ad: revive it',
     'dog.revivedAd': 'Your dog is back!',
     'dog.back': 'Your dog is back on its paws and joins you!',
-    'dog.chipStars': '★ Stars {n}/{t}',
+    'dog.chipStars': '★ Stars {n}/{t} → dog',
     'dog.chipHp': 'Dog {hp}/{max} HP',
     'dog.chipDown': 'Dog back in {t}',
+    'onb.starsTitle': 'Star quest',
+    'onb.starsSub': 'Find the 6 golden stars around camp (★ on your minimap) to earn a loyal dog that will defend you.',
+    'onb.starsSubN': '{n}/{t} stars found: keep going to earn your loyal dog (★ on your minimap).',
 };

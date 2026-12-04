@@ -539,7 +539,10 @@ LM_LANG.fr = {
     'dog.adRevive': 'Pub : le relever',
     'dog.revivedAd': 'Ton chien est de retour !',
     'dog.back': 'Ton chien est remis sur pattes et te rejoint !',
-    'dog.chipStars': '★ Étoiles {n}/{t}',
+    'dog.chipStars': '★ Étoiles {n}/{t} → chien',
     'dog.chipHp': 'Chien {hp}/{max} PV',
     'dog.chipDown': 'Chien de retour dans {t}',
+    'onb.starsTitle': 'Quête des étoiles',
+    'onb.starsSub': 'Trouve les 6 étoiles dorées autour du camp (★ sur ta mini-carte) pour gagner un chien fidèle qui te défendra.',
+    'onb.starsSubN': 'Déjà {n}/{t} étoiles trouvées : continue pour gagner ton chien fidèle (★ sur ta mini-carte).',
 };

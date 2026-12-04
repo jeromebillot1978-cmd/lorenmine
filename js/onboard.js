@@ -32,6 +32,15 @@ LM.onboard = {
         this._title(built ? LM.t('onb.welcomeBack') : LM.t('onb.title'),
             this._chestPending() ? LM.t('onb.subChest') : built ? LM.t('onb.subBack') : LM.t('onb.subCamp'));
         document.getElementById('btn-camp').classList.toggle('pulse', !built);
+        // 2.5 : juste après, la quête des étoiles (tant que le chien n'a pas été gagné)
+        clearTimeout(this._starT);
+        if (!g.stats.dog) {
+            const n = (g.stats.stars || []).length;
+            this._starT = setTimeout(() => {
+                if (LM.game.mode !== 'survival' || LM.game.stats.dog) return;
+                this._title(LM.t('onb.starsTitle'), LM.t(n ? 'onb.starsSubN' : 'onb.starsSub', { n, t: LM.dog.STARS }), 'stars');
+            }, 5600);
+        }
     },
 
     update(dt) {
@@ -60,16 +69,17 @@ LM.onboard = {
     },
 
     // ---------------- Message d'accueil ----------------
-    _title(title, sub) {
+    _title(title, sub, kind) {
         const el = document.getElementById('onb-title');
         if (!el) return;
         clearTimeout(this._titleT);
         if (!title) { el.hidden = true; return; }
+        el.classList.toggle('stars', kind === 'stars');
         el.querySelector('.ot-main').textContent = title;
         el.querySelector('.ot-sub').textContent = sub || '';
         el.hidden = false;
         el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
-        this._titleT = setTimeout(() => { el.hidden = true; }, 5200);
+        this._titleT = setTimeout(() => { el.hidden = true; }, kind === 'stars' ? 6500 : 5200);
     },
 
     // ---------------- Coffre de bienvenue ----------------
