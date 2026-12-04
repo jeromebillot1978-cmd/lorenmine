@@ -53,6 +53,12 @@
                 },
                 {
                     "id": "dog_revive"
+                },
+                {
+                    "id": "relic_hint"
+                },
+                {
+                    "id": "mission_finish"
                 }
             ]
         },

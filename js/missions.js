@@ -135,13 +135,13 @@ LM.missions = {
     },
     _complete(w, m) {
         const g = LM.game, s = this.st()[w];
-        s.i++; s.p = 0;
+        s.i++; s.p = 0; s.t = 0; s.help = 0;
         const loot = m.chest ? g.rollChestLoot(m.chest) : { coins: 0, items: {} };
         LM.rewards.offer({ kind: 'mission', title: LM.t('mis.done', { w: LM.t('world.' + w) }), coins: m.coins + loot.coins, items: loot.items, placement: 'quest_reward' });
         LM.audio.play('quest');
         LM.platform.track('mission_done', { id: m.id, world: w, total: this.doneCount() });
         const next = this.current(w);
-        setTimeout(() => LM.ui.toast(next ? LM.t('mis.next', { m: this.label(next) }) : LM.t('mis.worldDone', { w: LM.t('world.' + w) }), 'gold'), 1600);
+        this._pendingWin = { kind: 'done', w, m, coins: m.coins + loot.coins };   // fenêtre « mission accomplie » dès que l'écran est libre
         g.saveGame();
         if (LM.ui.isOpen('panel-camp')) LM.ui.renderCamp();
     },
@@ -161,6 +161,7 @@ LM.missions = {
         const m = this.current(w);
         if (m && m.type === 'visit') this._progress(w, m, 1);
         this._beams(P);
+        this._guide(w);
         if (w !== this._world) {
             const first = this._world === undefined;
             this._world = w;
@@ -170,6 +171,123 @@ LM.missions = {
                 LM.ui.toast(LM.t('mis.enter', { w: LM.t('world.' + w) }) + (cur ? ' · ' + this.label(cur) + (cur.n > 1 ? ' (' + s.p + '/' + cur.n + ')' : '') : ''), 'gold');
             }
         }
+    },
+
+
+    // ---------------- Tutoriel des missions et aide par pub ----------------
+    // Toutes les secondes : compte le temps passé sur la mission du monde où l'on est,
+    // puis ouvre au bon moment (écran libre depuis quelques secondes) :
+    //   1. la présentation des missions (une seule fois, après le tutoriel de départ) ;
+    //   2. « Mission accomplie » + explication de la mission suivante ;
+    //   3. une aide avec pub si le joueur bloque (objet introuvable, construction pas finie).
+    HELP_AFTER: { relic: 150, place: 240, mine: 240, kill: 240 },
+    _guide(w) {
+        const g = LM.game, ui = LM.ui;
+        const calm = !ui.openPanel && !LM.rewards.current && !(LM.tutorial && LM.tutorial.active());
+        this._quiet = calm ? (this._quiet || 0) + 1 : 0;
+        const s = this.st()[w], m = this.current(w);
+        if (calm && m) s.t = (s.t || 0) + 1;
+        if (this._quiet < 4) return;
+        if (!g.stats.misTuto && (g._sessionPlay || 0) >= 25 && this._quiet >= 8) return this.showIntro();
+        if (this._pendingWin) { const pw = this._pendingWin; this._pendingWin = null; return this._showDone(pw); }
+        if (m && !s.help && this.HELP_AFTER[m.type] && s.t >= this.HELP_AFTER[m.type] && this.adHelpOk(w, m)) {
+            s.help = 1; g._saveSoon();
+            this._showHelp(w, m);
+        }
+    },
+    // Une aide par pub est possible : pub disponible, mission pas finie, indice pas déjà donné
+    adHelpOk(w, m) {
+        if (!LM.platform.rewardedSupported || !m) return false;
+        if (m.type === 'relic') return !this.has(m.relic) && !this.hinted(m.relic);
+        return m.type === 'place' || m.type === 'mine' || m.type === 'kill';
+    },
+    hinted(r) { return !!(LM.game.stats.relicHint && LM.game.stats.relicHint[r]); },
+    async adHelp(w) {
+        const m = this.current(w);
+        if (!m || this._adBusy) return;
+        if (!LM.platform.active) { LM.ui.toast(LM.t('msg.adUnavailable'), 'warn'); return; }
+        this._adBusy = true;
+        const ok = await LM.platform.rewarded(m.type === 'relic' ? 'relic_hint' : 'mission_finish');
+        this._adBusy = false;
+        if (!ok) { LM.ui.toast(LM.t('msg.adUnavailable'), 'warn'); return; }
+        if (LM.ui.isOpen('panel-tuto')) LM.tutorial.closeWindow();
+        if (m.type === 'relic') {
+            const g = LM.game; g.stats.relicHint = g.stats.relicHint || {}; g.stats.relicHint[m.relic] = true;
+            LM.platform.track('relic_hint', { relic: m.relic });
+            this.sayWhere(m.relic);
+            g._saveSoon();
+        } else {
+            LM.platform.track('mission_finish_ad', { id: m.id });
+            this.st()[w].p = m.n;
+            this._complete(w, m);
+        }
+        if (LM.ui.isOpen('panel-camp')) LM.ui.renderCamp();
+    },
+    // Direction et distance de l'objet (le haut de la mini-carte est le nord)
+    sayWhere(r) {
+        const p = this.relicPos(r), P = LM.player.pos;
+        if (!p) return;
+        const dx = p.x + 0.5 - P.x, dz = p.z + 0.5 - P.z, d = Math.round(Math.hypot(dx, dz));
+        const dirs = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];
+        const dir = dirs[(Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) + 8) % 8];
+        LM.ui.toast(LM.t('relic.hintWhere', { r: LM.t('relic.' + r), d, dir: LM.t('dir.' + dir) }), 'gold');
+    },
+
+    // Fenêtre néon (même cadre que le tutoriel de départ)
+    _win(html, cont, ad) {
+        const el = document.getElementById('panel-tuto');
+        if (!el) return;
+        el.querySelector('.tt-steps').innerHTML = '';
+        const box = el.querySelector('.tt-body');
+        box.innerHTML = html;
+        if (ad) {
+            const b = document.createElement('button');
+            b.className = 'tt-ad'; b.textContent = ad.label;
+            b.addEventListener('click', () => this.adHelp(ad.w));
+            box.appendChild(b);
+        }
+        el.querySelector('.tt-continue').textContent = cont;
+        box.classList.remove('tt-in'); void box.offsetWidth; box.classList.add('tt-in');
+        LM.tutorial._winWhat = 'mission';
+        LM.ui.open('panel-tuto');
+    },
+    _missionBlock(w, m) {
+        const s = this.st()[w];
+        return `<div class="tt-kicker">${LM.t('world.' + w)} · ${LM.t('mis.step', { n: s.i + 1 })} · ${LM.t('mis.type.' + m.type)}</div>`
+            + `<ul class="tt-goals"><li><span class="tt-box"></span>${this.label(m)}${m.n > 1 ? ` <b>&nbsp;${s.p} / ${m.n}</b>` : ''}</li></ul>`
+            + `<p class="tt-tip">${LM.t('mis.hint.' + m.type)}</p>`
+            + `<div class="tt-reward">${LM.t('tuto.rewardLabel')} <b>+${m.coins} ${LM.t('ui.coins')}</b>${m.chest ? ' · ' + LM.t('tuto.rChest') : ''}${m.type === 'relic' ? ' · ' + LM.t('relic.' + m.relic) : ''}</div>`;
+    },
+    showIntro() {
+        const g = LM.game; g.stats.misTuto = 1; g._saveSoon();
+        const P = LM.player.pos, w = this.worldAt(P.x, P.y, P.z), m = this.current(w);
+        let html = `<div class="tt-kicker">${LM.t('mis.introKicker')}</div><h2>${LM.t('mis.introTitle')}</h2><p>${LM.t('mis.introText')}</p>`
+            + `<ul class="tt-goals mis-types"><li>🔨 ${LM.t('mis.type.place')}</li><li>⚔️ ${LM.t('mis.type.kill')}</li><li>⛏️ ${LM.t('mis.type.mine')}</li><li>🗺️ ${LM.t('mis.type.visit')}</li><li>💎 ${LM.t('mis.type.relic')}</li></ul>`
+            + `<p>${LM.t('mis.introRelics')}</p>`;
+        if (m) html += `<h3 class="tt-sub">${LM.t('mis.firstHere', { w: LM.t('world.' + w) })}</h3>` + this._missionBlock(w, m);
+        html += `<p class="tt-hint">${LM.t('mis.introTab')}</p>`;
+        this._win(html, LM.t('mis.go'));
+        LM.platform.track('mission_intro', {});
+    },
+    _showDone(pw) {
+        const next = this.current(pw.w);
+        LM.tutorial._celebrate();
+        let html = `<div class="tt-win"><div class="tt-check"></div><div><b>${LM.t('mis.doneTitle')}</b><span>${this.label(pw.m)}</span></div></div>`;
+        if (next) {
+            html += `<h2>${LM.t('mis.nextTitle')}</h2>` + this._missionBlock(pw.w, next);
+        } else {
+            const left = LM.WORLD_KEYS.filter(k => this.current(k)).map(k => LM.t('world.' + k));
+            html += `<h2>${LM.t('mis.worldDone', { w: LM.t('world.' + pw.w) })}</h2><p>${left.length ? LM.t('mis.goElsewhere', { l: left.join(', ') }) : LM.t('mis.everything')}</p>`;
+        }
+        this._win(html, LM.t('mis.go'));
+    },
+    _showHelp(w, m) {
+        const s = this.st()[w], relic = m.type === 'relic';
+        let html = `<div class="tt-kicker">${LM.t('mis.helpKicker')}</div><h2>${LM.t(relic ? 'mis.helpRelicTitle' : 'mis.helpBuildTitle')}</h2>`
+            + `<p>${relic ? LM.t('mis.helpRelicText', { r: LM.t('relic.' + m.relic) }) : LM.t('mis.helpBuildText', { p: s.p, n: m.n })}</p>`
+            + this._missionBlock(w, m);
+        this._win(html, LM.t('mis.keepTrying'), { w, label: LM.t(relic ? 'mis.adHint' : 'mis.adFinish') });
+        LM.platform.track('mission_help_offer', { id: m.id });
     },
 
     // ---------------- Objets cachés ----------------
@@ -220,6 +338,7 @@ LM.missions = {
         const p = this.relicPos(r);
         if (!p) return null;
         const W = LM.world;
+        if (this.hinted(r)) return { x: p.x + 0.5, z: p.z + 0.5, r: 1.5, exact: true };   // indice (pub) : point exact
         return { x: p.x + (W.hash2(p.x, p.z, 9910) - 0.5) * 10, z: p.z + (W.hash2(p.z, p.x, 9911) - 0.5) * 10, r: 9 };
     },
     activeHunts() {
@@ -234,7 +353,7 @@ LM.missions = {
         this._beamMesh = this._beamMesh || {};
         for (const r of Object.keys(LM.RELICS)) {
             const m = this.current(LM.RELICS[r].world), p = this.relicPos(r);
-            const want = !!(p && m && m.type === 'relic' && m.relic === r && !this.has(r) && Math.hypot(p.x - P.x, p.z - P.z) < 24);
+            const want = !!(p && m && m.type === 'relic' && m.relic === r && !this.has(r) && (this.hinted(r) || Math.hypot(p.x - P.x, p.z - P.z) < 24));
             let b = this._beamMesh[r];
             if (want && !b) {
                 b = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 26, 6, 1, true),
@@ -242,7 +361,7 @@ LM.missions = {
                 b.position.set(p.x + 0.5, p.y + 2 + 13, p.z + 0.5);
                 LM.game.scene.add(b);
                 this._beamMesh[r] = b;
-                LM.ui.toast(LM.t('relic.near', { r: LM.t('relic.' + r) }), 'gold');
+                if (Math.hypot(p.x - P.x, p.z - P.z) < 24) LM.ui.toast(LM.t('relic.near', { r: LM.t('relic.' + r) }), 'gold');
             } else if (!want && b) { LM.game.scene.remove(b); delete this._beamMesh[r]; }
         }
     },

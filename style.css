@@ -643,3 +643,15 @@ body.tuto #play-bonus { top: calc(var(--gap) + var(--safe-t) + 118px); }
 #tuto-fx.go::before { content: ''; position: absolute; left: -160px; top: -160px; width: 320px; height: 320px; border-radius: 50%; background: radial-gradient(circle, rgba(0,240,255,.5), rgba(255,43,214,.25) 40%, transparent 70%); animation: drBurst 1s ease-out both; }
 @keyframes ttConf { 0% { opacity: 1; transform: translate(0,0) rotate(0); } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(540deg); } }
 @media (max-width: 760px) { #panel-tuto .tt-frame { padding: 14px 16px; } .tt-body h2 { font-size: 19px; } .tt-body p { font-size: 14px; } }
+
+/* 2.9 : tutoriel des missions et aide par pub */
+.tt-tip { font-size: 13px !important; color: #9fd8ff !important; border-left: 3px solid #00f0ff; padding-left: 8px; }
+.tt-sub { margin: 10px 0 4px; font-size: 15px; color: #00f0ff; letter-spacing: .04em; }
+.mis-types { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.mis-types li { font-size: 13px; padding: 4px 8px; background: rgba(0,240,255,.07); border: 1px solid rgba(0,240,255,.3); }
+.tt-ad { display: block; width: 100%; margin-top: 10px; padding: 11px; border: 0; cursor: pointer; font: inherit; font-weight: 900; font-size: 15px; color: #1a0016;
+  background: linear-gradient(90deg, #ff2bd6, #ff7be6); clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); box-shadow: 0 0 16px rgba(255,43,214,.6); }
+.tt-ad::before { content: '▶ '; }
+.tt-ad + .tt-continue, #panel-tuto .tt-ad ~ * { animation: none; }
+#panel-tuto .tt-frame { max-height: 92vh; overflow-y: auto; }
+.bld .btn.ad { grid-column: 1 / -1; margin-top: 6px; background: linear-gradient(90deg, #ff2bd6, #b45cff); color: #fff; border: 0; }

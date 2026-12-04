@@ -718,6 +718,16 @@ LM.ui = {
                 }
                 fx.appendChild(el('div', 'next', LM.t('mis.reward', { n: m.coins }) + (m.chest ? ' · ' + LM.t('tuto.rChest') : '') + (m.type === 'relic' ? ' · ' + LM.t('relic.' + m.relic) : '')));
                 card.appendChild(fx);
+                // Aide par pub (jamais imposée) : indice pour un objet caché, ou terminer une mission longue
+                if (M.adHelpOk(w, m) && (m.type === 'relic' || (s.t || 0) >= 120)) {
+                    const ab = el('button', 'btn small ad', LM.t(m.type === 'relic' ? 'mis.adHint' : 'mis.adFinish'));
+                    ab.addEventListener('click', () => M.adHelp(w));
+                    card.appendChild(ab);
+                } else if (m.type === 'relic' && M.hinted(m.relic)) {
+                    const hb = el('button', 'btn small', LM.t('mis.whereBtn'));
+                    hb.addEventListener('click', () => M.sayWhere(m.relic));
+                    card.appendChild(hb);
+                }
             } else card.appendChild(el('div', 'bld-desc', LM.t('mis.allDone')));
             box.appendChild(card);
         }
@@ -888,6 +898,11 @@ LM.ui = {
             let sx = half + (a.x - px) * scale, sz = half + (a.z - pz) * scale;
             const inside = sx > 0 && sx < S && sz > 0 && sz < S;
             sx = Math.max(8, Math.min(S - 8, sx)); sz = Math.max(8, Math.min(S - 8, sz));
+            if (a.exact) {   // indice : losange violet plein à l'emplacement exact
+                ctx.fillStyle = '#c77dff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+                ctx.beginPath(); ctx.moveTo(sx, sz - 6); ctx.lineTo(sx + 5, sz); ctx.lineTo(sx, sz + 6); ctx.lineTo(sx - 5, sz); ctx.closePath(); ctx.fill(); ctx.stroke();
+                continue;
+            }
             ctx.strokeStyle = '#c77dff'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
             ctx.beginPath(); ctx.arc(sx, sz, inside ? Math.max(6, a.r * scale) : 6, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
             ctx.fillStyle = '#e8c8ff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('?', sx, sz + 3.5);

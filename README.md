@@ -35,6 +35,14 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
   Progression dans la sauvegarde (`stats.tutorial`) ; les joueurs existants ne le voient pas.
 - **Coffre quotidien** pour les joueurs qui reviennent, qui grossit avec la **série de jours consécutifs** (affichée dans le menu pause).
 
+## Nouveautés 2.9 — tutoriel des missions et aide par pub
+- Présentation des missions dans le cadre néon du tutoriel, une seule fois, quand l'écran est libre (après le tutoriel de départ, ou pour les anciens joueurs).
+- À chaque mission accomplie (après avoir réclamé la récompense) : fenêtre « Mission accomplie » qui explique la mission suivante (objectif, astuce, récompense), ou indique les mondes restants.
+- Aide par pub récompensée (jamais imposée) :
+  - objet caché introuvable après 2 min 30 de recherche : pub « relic_hint » → emplacement exact (losange violet sur la mini-carte, faisceau visible de loin, direction et distance) ;
+  - construction, minage ou combat pas terminés après 4 min : pub « mission_finish » → mission terminée et récompense.
+  - Les mêmes boutons sont dans l'onglet Missions du camp.
+
 ## Nouveautés 2.8 — missions par monde et objets cachés
 - 7 mondes (Plaines, Forêt, Désert, Montagnes, Profondeurs, Volcan, Cristal), chacun avec 3 missions à la suite : construction, combat, minage, exploration, chasse au trésor. Chaque mission donne des pièces, parfois un coffre.
 - 4 objets cachés, enfouis sous un cairn de pierres avec une torche : Amulette de chance (+10 % de minerais rares en double), Sac du géant (+480 places), Cœur de golem (+10 PV max), Pioche céleste (la plus rapide).
