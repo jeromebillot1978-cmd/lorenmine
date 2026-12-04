@@ -35,6 +35,11 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
   Progression dans la sauvegarde (`stats.tutorial`) ; les joueurs existants ne le voient pas.
 - **Coffre quotidien** pour les joueurs qui reviennent, qui grossit avec la **série de jours consécutifs** (affichée dans le menu pause).
 
+## Correctif 3.0.1 — les créatures ne restent plus collées
+- Après 3 coups d'affilée, une créature recule 3 s (on peut fuir ou riposter), puis revient.
+- Le temps de poursuite n'est plus remis à zéro à chaque coup : au bout de 40 s, elle abandonne toujours et s'éloigne.
+- Les créatures ne s'empilent plus au même endroit. Elles ne bloquent jamais le joueur (on les traverse).
+
 ## Nouveautés 3.0 — Monde plat (remplace le Créatif)
 - Terrain entièrement plat (comme le « Superflat » de Minecraft) : socle, 3 couches de terre, herbe. Pas d'arbres, de grottes ni de structures.
 - On vole et on ne subit pas de dégâts, mais les blocs sont limités : kit de départ (planches, pierre, terre, verre, torches…), et casser un bloc le rend.

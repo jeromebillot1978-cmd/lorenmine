@@ -335,18 +335,26 @@ LM.entities = {
                 if (m.fleeT > 4) { m.remove = true; continue; }
             } else m.fleeT = 0;
             if (m.giveUp > 0) m.giveUp -= dt;
+            if (m.backOff > 0) m.backOff -= dt;
             if (m.fly) { this._flyTick(m, dt, ctx, dx, dy, dz, dist, playerSafe || inSafe || m.giveUp > 0); continue; }
-            const chasing = !playerSafe && !inSafe && !(m.giveUp > 0) && (dist < 16 || (m.event && dist < 40)) && Math.abs(dy) < 6 && ctx.damageEnabled;
+            const chasing = !playerSafe && !inSafe && !(m.giveUp > 0) && !(m.backOff > 0) && (dist < 16 || (m.event && dist < 40)) && Math.abs(dy) < 6 && ctx.damageEnabled;
             if (chasing) { m.chaseT = (m.chaseT || 0) + dt; if (m.chaseT > 40 && !m.boss) { m.giveUp = 25; m.chaseT = 0; m.event = null; } }
             let mx = 0, mz = 0;
+            // 3.0.1 : une créature ne reste jamais collée au joueur
+            //  - après 3 coups d'affilée, elle recule 3 s (le joueur peut fuir ou riposter)
+            //  - une créature qui abandonne (giveUp) ou recule (backOff) s'éloigne au lieu de rester à côté
+            //  - le temps de poursuite n'est plus remis à zéro à chaque coup : au bout de 40 s elle abandonne toujours
+            const retreat = !m.boss && !inSafe && dist < 9 && (m.backOff > 0 || m.giveUp > 0);
             if (inSafe) { const l = Math.hypot(p.x, p.z) || 1; mx = p.x / l; mz = p.z / l; }      // s'éloigne du comptoir
+            else if (retreat) { const l = dist || 1; mx = -dx / l; mz = -dz / l; }
             else if (chasing) {
                 if (dist > 1.2) { mx = dx / dist; mz = dz / dist; }
                 else if (m.attackCd <= 0 && Math.abs(dy) < 1.8) {
                     m.attackCd = 1.0;
                     m.armR.rotation.x = -1.5;
-                    m.chaseT = 0;
                     ctx.onPlayerHit(m.damage, m);
+                    m.hitsInRow = (m.hitsInRow || 0) + 1;
+                    if (m.hitsInRow >= 3 && !m.boss) { m.hitsInRow = 0; m.backOff = 3; }
                 }
             } else {
                 m.wanderTimer -= dt;
@@ -357,10 +365,16 @@ LM.entities = {
                 }
                 mx = m.wander.x; mz = m.wander.y;
             }
+            if (dist > 2.5) m.hitsInRow = 0;          // le joueur s'est dégagé : on recompte
+            for (const o of this.monsters) {          // pas deux créatures au même endroit
+                if (o === m || o.dead || o.fly) continue;
+                const ox = p.x - o.group.position.x, oz = p.z - o.group.position.z, od = ox * ox + oz * oz;
+                if (od < 0.8 && od > 1e-6) { const l = Math.sqrt(od); mx += ox / l * 0.6; mz += oz / l * 0.6; }
+            }
             if (mx || mz) {
                 const moved = this._move(m, mx * m.speed * dt, mz * m.speed * dt, dt);
                 if (!moved && m.onGround && chasing) m.vy = 7.5;         // saute pour franchir un obstacle
-                m.group.rotation.y = Math.atan2(mx, mz);
+                m.group.rotation.y = retreat ? Math.atan2(dx, dz) : Math.atan2(mx, mz);   // recule en faisant face
                 m.walk += dt * 9;
                 m.armL.rotation.x = Math.sin(m.walk) * 0.6;
                 m.armR.rotation.x = m.attackCd > 0.7 ? m.armR.rotation.x : -Math.sin(m.walk) * 0.6;
