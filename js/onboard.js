@@ -28,10 +28,11 @@ LM.onboard = {
         this._offline();
         this._placeWelcomeChest();
         const built = LM.BUILDING_KEYS.reduce((a, k) => a + LM.camp.level(k), 0);
+        document.getElementById('btn-camp').classList.toggle('pulse', !built);
+        if (LM.tutorial && LM.tutorial.active()) return;     // 2.6 : le tutoriel fait l'accueil
         // Message d'accueil : objectif clair dès la première seconde
         this._title(built ? LM.t('onb.welcomeBack') : LM.t('onb.title'),
             this._chestPending() ? LM.t('onb.subChest') : built ? LM.t('onb.subBack') : LM.t('onb.subCamp'));
-        document.getElementById('btn-camp').classList.toggle('pulse', !built);
         // 2.5 : juste après, la quête des étoiles (tant que le chien n'a pas été gagné)
         clearTimeout(this._starT);
         if (!g.stats.dog) {
@@ -132,6 +133,7 @@ LM.onboard = {
     _introWolf() {
         const g = LM.game, P = LM.player.pos;
         if (this._wolfDone || this._sess < this.WOLF_AT) return;
+        if (LM.tutorial && LM.tutorial.blocksWolf()) return;           // pas pendant la 1re étape du tutoriel
         if (Math.hypot(P.x, P.z) < LM.CFG.BASE_SAFE_RADIUS + 3) return;      // attend que le joueur sorte du camp
         if (LM.danger.underground()) return;
         this._wolfDone = true;
@@ -177,6 +179,7 @@ LM.onboard = {
         let st = null;
         try { st = JSON.parse(LM.platform.storage.get('lorenmine_login') || 'null'); } catch (e) { st = null; }
         const day = st ? (st.day % LM.LOGIN_REWARDS.length) + 1 : 1;
-        return LM.t('onb.tomorrow', { n: LM.LOGIN_REWARDS[day - 1], day, total: LM.LOGIN_REWARDS.length });
+        const streak = st ? (st.streak || st.day || 1) : 0;
+        return LM.t('onb.tomorrow', { n: LM.LOGIN_REWARDS[day - 1], day, total: LM.LOGIN_REWARDS.length }) + (streak ? ' ' + LM.t('daily.streak', { n: streak }) : '');
     },
 };

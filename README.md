@@ -27,6 +27,14 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
 - **Monde vivant** : herbes, fleurs, champignons, buissons, jeunes arbres, rochers, souches, eau animée ; biomes Volcan et Cristal (au-delà de 130 blocs) ; lieux rares (tour, ruine, grotte spéciale, portail ancien, statue, arbre géant, cristal géant, camp détruit, coffre abandonné) ; poussière, feuilles, papillons, lucioles, fumée, braises.
 - **Sauvegardes** : les anciennes sauvegardes se chargent sans perte ; le Mineraidex reprend les minerais déjà trouvés ; aucune structure n'est ajoutée sur une zone déjà modifiée par le joueur.
 
+## Nouveautés 2.6
+
+- **Tutoriel en 3 étapes** pour les nouveaux joueurs (fenêtre néon, suivi compact, coches animées, célébration) :
+  1. miner 20 blocs → +50 pièces ; 2. bâtir l'abri du camp + poser le coffre offert → +100 pièces et la pioche suivante ;
+  3. nourriture, arme, feu → coffre rare, +200 pièces et Tour de guet (détecteur de minerais rares).
+  Progression dans la sauvegarde (`stats.tutorial`) ; les joueurs existants ne le voient pas.
+- **Coffre quotidien** pour les joueurs qui reviennent, qui grossit avec la **série de jours consécutifs** (affichée dans le menu pause).
+
 ## Nouveautés 2.5
 
 - **6 étoiles dorées** cachées autour du camp (de 25 à 100 blocs, visibles sur la mini-carte et grâce à leur faisceau).
@@ -63,6 +71,7 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
 | `js/game.js` | Boucle de jeu, minage, combos, combat, boss, quêtes, flèche de guidage, jour/nuit |
 | `js/progress.js` | Défis du jour, succès, événements hebdomadaires |
 | `js/camp.js` | 2.2 — Camp de base (5 bâtiments × 10 niveaux, bâtiments 3D) et Mineraidex (collection, récompenses) |
+| `js/tutorial.js` | 2.6 — Tutoriel de démarrage en 3 étapes |
 | `js/dog.js` | 2.5 — Les 6 étoiles et le chien fidèle |
 | `js/onboard.js` | 2.4 — Accueil, coffre de bienvenue, loup d'introduction, paliers de session, production hors-ligne |
 | `js/danger.js` | 2.3 — Niveau de danger, dangers des galeries, événements, récompenses de survie, cartes de récompense |

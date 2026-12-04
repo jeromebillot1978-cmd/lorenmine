@@ -74,7 +74,8 @@ LM.camp = {
         const [main, n] = B.ores[tier];
         ores.push([main, n * step + (L === 10 ? n : 0)]);
         if (tier > 0) { const [prev, pn] = B.ores[tier - 1]; ores.push([prev, pn * (tier + 1)]); }
-        return { coins: Math.round(B.coins * Math.pow(B.growth, L - 1) / 5) * 5, ores };
+        const c = { coins: Math.round(B.coins * Math.pow(B.growth, L - 1) / 5) * 5, ores };
+        return LM.tutorial ? LM.tutorial.tweakCost(k, L, c) : c;      // 2.6 : abri du tutoriel sans minerais
     },
     canAfford(c) {
         const g = LM.game;
@@ -96,6 +97,7 @@ LM.camp = {
         if (k === 'house') g.health = Math.min(g.maxHealth(), g.health + LM.CAMP_FX.houseHealth);
         this.applyEffects();
         this._refreshBuilding(k, true);
+        if (LM.tutorial) LM.tutorial.onEvent('camp', k);
         LM.audio.play('place'); setTimeout(() => LM.audio.play('quest'), 350);
         LM.ui.toast(LM.t(L === 1 ? 'camp.built' : 'camp.upgraded', { b: LM.t('camp.b.' + k), n: L }), 'gold');
         LM.platform.track('camp_upgrade', { building: k, level: L });

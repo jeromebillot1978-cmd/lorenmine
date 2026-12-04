@@ -173,9 +173,9 @@ LM.game = {
         if (!LM.decor._ready) LM.decor.init(this.scene); else LM.decor.reset();   // décor vivant (après le monde : lieux rares)
         this._resetState(mode);
         if (data) this._applySave(data);
-        if (!fresh) this._dailyBonus();
         LM.danger.reset();
-        LM.rewards.clear();
+        LM.rewards.clear();                    // avant le bonus du jour : sa carte (coffre quotidien) doit rester
+        if (!fresh) this._dailyBonus();
 
         const P = LM.player;
         let placed = false;
@@ -194,6 +194,7 @@ LM.game = {
         this.dead = false;
         this.wasNight = this.isNight();
         this._worldDirty = false;
+        LM.tutorial.start();                   // 2.6 : tutoriel des nouveaux joueurs (avant l'accueil)
         LM.onboard.start(this.scene);          // 2.4 : accueil, coffre de bienvenue, production hors-ligne
         LM.dog.start();                        // 2.5 : étoiles restantes et chien
 
@@ -403,6 +404,7 @@ LM.game = {
 
     _onKey(code) {
         const ui = LM.ui;
+        if (ui.isOpen('panel-tuto') && (code === 'Enter' || code === 'Space' || code === 'NumpadEnter')) { LM.tutorial.closeWindow(); return; }
         if (code === 'Escape') {
             if (ui.isOpen('panel-pause')) this.resume();
             else if (ui.openPanel && !ui.isOpen('screen-death')) ui.close();
@@ -472,6 +474,7 @@ LM.game = {
         $('btn-respawn').addEventListener('click', () => { if (this.dead) this.respawn(); });
         $('reward-claim').addEventListener('click', () => LM.rewards.claim(false));
         $('reward-ad').addEventListener('click', () => LM.rewards.claim(true));
+        $('tuto-continue').addEventListener('click', () => LM.tutorial.closeWindow());
     },
 
     // =========================================================
@@ -1401,11 +1404,18 @@ LM.game = {
         if (st && st.last === today) return;
         const gap = st && st.last ? Math.round((new Date(today) - new Date(st.last)) / 86400000) : 99;
         const day = st && gap <= 2 ? (st.day % LM.LOGIN_REWARDS.length) + 1 : 1;
-        LM.platform.storage.set(key, JSON.stringify({ last: today, day }));
+        // 2.6 : série de jours consécutifs (un jour de battement toléré) et coffre quotidien gratuit
+        const streak = st && gap <= 2 ? (st.streak || st.day || 1) + 1 : 1;
+        LM.platform.storage.set(key, JSON.stringify({ last: today, day, streak }));
         const coins = LM.LOGIN_REWARDS[day - 1];
         this.addCoins(coins);
         this.stats.dailyDouble = { amount: coins };
         LM.ui.toast(LM.t('msg.loginDay', { n: coins, day, total: LM.LOGIN_REWARDS.length }), 'gold');
+        if (st) {      // joueur qui revient : coffre du jour (Réclamer ou pub ×2) et message de retour
+            const loot = this.rollChestLoot(Math.min(4, 1 + Math.floor(streak / 2)));
+            LM.rewards.offer({ kind: 'daily', title: LM.t('daily.chest', { n: streak }), coins: loot.coins, items: loot.items, placement: 'daily_double' });
+            setTimeout(() => LM.ui.toast(LM.t('daily.back', { n: streak }), 'gold'), 1500);
+        }
         this._saveSoon();
     },
 
@@ -1486,6 +1496,7 @@ LM.game = {
         if (!this._pay(LM.camp.price(w.price))) return;
         this.weapons[key] = w.durability;
         this.weapon = key;
+        LM.tutorial.onEvent('weapon', key);
         LM.audio.play('buy');
         LM.ui.toast(LM.t('msg.bought', { item: LM.t('item.' + key) }), 'gold');
         this._afterShop();
@@ -1509,6 +1520,7 @@ LM.game = {
     currentQuest() { return this.mode === 'survival' ? LM.QUESTS[this.questIndex] || null : null; },
 
     questEvent(type, key, amount) {
+        LM.tutorial.onEvent(type, key, amount);      // 2.6 : objectifs du tutoriel
         const q = this.currentQuest();
         if (!q || q.type !== type) return;
         if (q.targets && !q.targets.includes(key)) return;
@@ -1985,7 +1997,7 @@ LM.game = {
             });
             this._updateTime(dt);
             this.stats.playTime += dt;
-            if (this.mode === 'survival' && !this.dead) { if (this.stats.life) this.stats.life.t += dt; LM.danger.update(dt); LM.onboard.update(dt); LM.dog.update(dt); }
+            if (this.mode === 'survival' && !this.dead) { if (this.stats.life) this.stats.life.t += dt; LM.danger.update(dt); LM.onboard.update(dt); LM.dog.update(dt); LM.tutorial.update(dt); }
             if (this.mode === 'creative') this._creativeReward(dt);
             this._checkPlayBonus(dt);
             // Indication près du comptoir

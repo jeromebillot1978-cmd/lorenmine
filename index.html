@@ -3,7 +3,7 @@
 <head>
     <!-- Playgama Bridge SDK : premier script de la page, initialisé avant le jeu -->
     <script src="https://bridge.playgama.com/v2/stable/playgama-bridge.js"></script>
-    <script>try { window.bridge.gameVersion = '2.5.1'; } catch (e) {}</script>
+    <script>try { window.bridge.gameVersion = '2.6.0'; } catch (e) {}</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>LorenMine – Mine Deeper</title>
@@ -35,6 +35,7 @@
             <div id="boss-hp"><div id="boss-fill"></div></div>
         </div>
         <button id="play-bonus" class="hud-card" hidden><span id="play-bonus-text"></span></button>
+        <div id="tuto-tracker" hidden><div class="tk-title"></div><ul class="tk-goals"></ul><div class="tk-bar"><div></div></div></div>
         <div id="quest-card" class="hud-card">
             <img id="quest-icon" alt="">
             <div id="quest-body">
@@ -151,6 +152,15 @@
         </div>
         <div class="panel-body"><div id="shop-content"></div></div>
     </div>
+
+    <div id="panel-tuto" class="panel">
+        <div class="tt-frame">
+            <div class="tt-steps"></div>
+            <div class="tt-body"></div>
+            <button id="tuto-continue" class="tt-continue"></button>
+        </div>
+    </div>
+    <div id="tuto-fx"></div>
 
     <div id="panel-camp" class="panel">
         <div class="panel-head"><h2 data-i18n="camp.title"></h2><button class="close-btn" data-close data-i18n-aria="ui.close">×</button></div>
@@ -276,6 +286,7 @@
     <script src="js/danger.js"></script>
     <script src="js/onboard.js"></script>
     <script src="js/dog.js"></script>
+    <script src="js/tutorial.js"></script>
     <script src="js/player.js"></script>
     <script src="js/entities.js"></script>
     <script src="js/save.js"></script>
