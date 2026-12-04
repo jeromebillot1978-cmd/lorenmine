@@ -366,6 +366,8 @@
             }
             // Lieux rares et repères (ruines, tour, portail, statue, arbre géant, grotte…)
             for (const poi of this.poisNear(bx + CS / 2, bz + CS / 2, CS / 2 + 14)) this._buildPoi(poi, bx, bz, set);
+            // 2.8 : caches des objets cachés (missions)
+            if (LM.missions) LM.missions.buildRelics(bx, bz, set, this._poiSkip.has(this.chunkKey(cx, cz)));
             // Comptoir du marchand (mode Survival)
             if (this.base) this._buildBase(bx, bz, set);
             // Modifications du joueur (prioritaires)

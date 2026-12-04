@@ -35,6 +35,12 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
   Progression dans la sauvegarde (`stats.tutorial`) ; les joueurs existants ne le voient pas.
 - **Coffre quotidien** pour les joueurs qui reviennent, qui grossit avec la **série de jours consécutifs** (affichée dans le menu pause).
 
+## Nouveautés 2.8 — missions par monde et objets cachés
+- 7 mondes (Plaines, Forêt, Désert, Montagnes, Profondeurs, Volcan, Cristal), chacun avec 3 missions à la suite : construction, combat, minage, exploration, chasse au trésor. Chaque mission donne des pièces, parfois un coffre.
+- 4 objets cachés, enfouis sous un cairn de pierres avec une torche : Amulette de chance (+10 % de minerais rares en double), Sac du géant (+480 places), Cœur de golem (+10 PV max), Pioche céleste (la plus rapide).
+- La zone de recherche s'affiche en cercle « ? » sur la mini-carte ; à moins de 24 blocs, un faisceau violet indique le cairn.
+- Nouvel onglet « Missions » dans le camp. Tout est enregistré dans la sauvegarde ; les anciennes parties restent compatibles.
+
 ## Nouveautés 2.5
 
 - **6 étoiles dorées** cachées autour du camp (de 25 à 100 blocs, visibles sur la mini-carte et grâce à leur faisceau).

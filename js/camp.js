@@ -141,7 +141,8 @@ LM.camp = {
             const key = def.drop || def.key;
             this.discover(key, y);
             // Récompense 75 % : +15 % de minerais rares (un exemplaire en plus)
-            if (this.hasReward('rare') && LM.DEX[key] && LM.DEX[key].rarity !== 'common' && Math.random() < 0.15) bonus = key;
+            const luck = (this.hasReward('rare') ? 0.15 : 0) + (LM.missions ? LM.missions.luck() : 0);     // + Amulette de chance
+            if (luck && LM.DEX[key] && LM.DEX[key].rarity !== 'common' && Math.random() < luck) bonus = key;
         } else if (def.key === 'stone' || def.key === 'obsidian' || def.key === 'basalt' || def.key === 'rock') {
             // Laboratoire : chance de trouver un minerai rare de la couche en cassant la roche
             if (Math.random() < this.rareChance()) {

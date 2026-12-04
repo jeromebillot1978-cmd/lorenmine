@@ -3,7 +3,7 @@
 <head>
     <!-- Playgama Bridge SDK : premier script de la page, initialisé avant le jeu -->
     <script src="https://bridge.playgama.com/v2/stable/playgama-bridge.js"></script>
-    <script>try { window.bridge.gameVersion = '2.7.0'; } catch (e) {}</script>
+    <script>try { window.bridge.gameVersion = '2.8.0'; } catch (e) {}</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>LorenMine – Mine Deeper</title>
@@ -167,6 +167,7 @@
         <div class="tabs">
             <button class="tab active" data-ctab="camp" data-i18n="camp.tabCamp"></button>
             <button class="tab" data-ctab="dex" data-i18n="camp.tabDex"></button>
+            <button class="tab" data-ctab="missions" data-i18n="camp.tabMissions"></button>
         </div>
         <div class="panel-body"><div id="camp-content"></div></div>
     </div>
@@ -287,6 +288,7 @@
     <script src="js/onboard.js"></script>
     <script src="js/dog.js"></script>
     <script src="js/tutorial.js"></script>
+    <script src="js/missions.js"></script>
     <script src="js/player.js"></script>
     <script src="js/entities.js"></script>
     <script src="js/save.js"></script>

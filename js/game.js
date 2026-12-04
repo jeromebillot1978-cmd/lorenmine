@@ -488,10 +488,10 @@ LM.game = {
     // INVENTAIRE
     // =========================================================
     // 2.2 : la Maison ajoute des PV max, l'Entrepôt des places dans le sac
-    maxHealth() { return LM.MAX_HEALTH_UPGRADES[this.healthLevel].max + (this.mode === 'survival' ? LM.camp.healthBonus() : 0); },
-    packCapacity() { return LM.BACKPACK[this.backpack].capacity + (this.mode === 'survival' ? LM.camp.packBonus() : 0); },
+    maxHealth() { return LM.MAX_HEALTH_UPGRADES[this.healthLevel].max + (this.mode === 'survival' ? LM.camp.healthBonus() + LM.missions.healthBonus() : 0); },
+    packCapacity() { return LM.BACKPACK[this.backpack].capacity + (this.mode === 'survival' ? LM.camp.packBonus() + LM.missions.bagBonus() : 0); },   // 2.8 : Cœur de golem, Sac du géant
     packUsed() { let n = 0; for (const k in this.inv) n += this.inv[k]; return n; },
-    currentPickaxe() { return this.mode === 'creative' ? LM.PICKAXES[LM.PICKAXES.length - 1] : LM.PICKAXES[this.pickaxe]; },
+    currentPickaxe() { return this.mode === 'creative' ? LM.PICKAXES[LM.PICKAXES.length - 1] : LM.missions.pick(LM.PICKAXES[this.pickaxe]); },   // 2.8 : Pioche céleste
     weaponDef() { return this.weapon ? LM.WEAPONS[this.weapon] : LM.FIST; },
 
     hotbarItems() {
@@ -955,6 +955,7 @@ LM.game = {
         const t = LM.MONSTERS[mob.type];
         LM.audio.play('kill');
         if (this.mode !== 'survival') return;
+        LM.missions.onEvent('kill', mob.type, 1);
         this.stats.kills++;
         if (this.stats.life) this.stats.life.kills++;
         LM.onboard.onKill(mob);
@@ -1548,6 +1549,7 @@ LM.game = {
 
     questEvent(type, key, amount) {
         LM.tutorial.onEvent(type, key, amount);      // 2.6 : objectifs du tutoriel
+        LM.missions.onEvent(type, key, amount);      // 2.8 : missions par monde
         const q = this.currentQuest();
         if (!q || q.type !== type) return;
         if (q.targets && !q.targets.includes(key)) return;
@@ -2024,7 +2026,7 @@ LM.game = {
             });
             this._updateTime(dt);
             this.stats.playTime += dt;
-            if (this.mode === 'survival' && !this.dead) { if (this.stats.life) this.stats.life.t += dt; LM.danger.update(dt); LM.onboard.update(dt); LM.dog.update(dt); LM.tutorial.update(dt); }
+            if (this.mode === 'survival' && !this.dead) { if (this.stats.life) this.stats.life.t += dt; LM.danger.update(dt); LM.onboard.update(dt); LM.dog.update(dt); LM.tutorial.update(dt); LM.missions.update(dt); }
             if (this.mode === 'creative') this._creativeReward(dt);
             this._checkPlayBonus(dt);
             // Indication près du comptoir

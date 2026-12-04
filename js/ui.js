@@ -577,6 +577,7 @@ LM.ui = {
         box.innerHTML = '';
         const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
         if (this._campTab === 'dex') return this._renderDex(box, el);
+        if (this._campTab === 'missions') return this._renderMissions(box, el);
         box.appendChild(el('p', 'camp-intro', LM.t('camp.intro')));
         for (const k of LM.BUILDING_KEYS) {
             const L = LM.camp.level(k), max = L >= LM.CAMP_MAX;
@@ -672,6 +673,56 @@ LM.ui = {
             box.appendChild(grid);
         }
     },
+    // 2.8 — Missions par monde et objets cachés
+    _renderMissions(box, el) {
+        const g = LM.game, M = LM.missions, st = M.st();
+        const P = LM.player.pos, here = M.worldAt(P.x, P.y, P.z);
+        const head = el('div', 'dex-head');
+        const line = el('div', 'dex-progress-txt');
+        line.appendChild(el('span', '', LM.t('mis.total', { n: M.doneCount(), t: LM.WORLD_KEYS.length * 3 })));
+        line.appendChild(el('span', '', LM.t('mis.here', { w: LM.t('world.' + here) })));
+        const bar = el('div', 'dex-bar'), fill = el('div');
+        fill.style.width = Math.round(M.doneCount() / (LM.WORLD_KEYS.length * 3) * 100) + '%';
+        bar.appendChild(fill); head.append(line, bar); box.appendChild(head);
+        // Objets cachés
+        box.appendChild(el('h3', '', LM.t('relic.title')));
+        const rl = el('div', 'dex-rewards');
+        for (const r of Object.keys(LM.RELICS)) {
+            const has = M.has(r), c = el('div', 'dex-rw' + (has ? ' on' : ''));
+            const im = el('img'); im.src = LM.tex.icon(LM.RELICS[r].icon); im.alt = ''; im.style.width = im.style.height = '26px';
+            if (!has) im.style.filter = 'brightness(0) opacity(.6)';
+            c.appendChild(im);
+            c.appendChild(el('div', '', has ? LM.t('relic.' + r) : '????'));
+            c.appendChild(el('div', 'st', has ? LM.t('relic.' + r + '.fx') : LM.t('relic.where', { w: LM.t('world.' + LM.RELICS[r].world) })));
+            rl.appendChild(c);
+        }
+        box.appendChild(rl);
+        // Mondes
+        for (const w of LM.WORLD_KEYS) {
+            const W = LM.WORLDS[w], s = st[w], m = W.missions[s.i];
+            const card = el('div', 'bld' + (!m ? ' maxed' : w === here ? ' ready' : ''));
+            const ico = el('img', 'bld-ico'); ico.src = LM.tex.icon(W.icon); ico.alt = '';
+            const h = el('div');
+            const name = el('div', 'bld-name', LM.t('world.' + w));
+            name.appendChild(el('span', 'bld-lvl', LM.t('mis.count', { n: Math.min(3, s.i), t: 3 }) + (w === here ? ' · ' + LM.t('mis.youAreHere') : '')));
+            const pips = el('div', 'bld-pips');
+            for (let i = 0; i < 3; i++) pips.appendChild(el('i', i < s.i ? 'on' : ''));
+            h.append(name, pips);
+            card.append(ico, h, el('span', ''));
+            if (m) {
+                card.appendChild(el('div', 'bld-desc', LM.t('mis.type.' + m.type) + ' · ' + M.label(m)));
+                const fx = el('div', 'bld-fx');
+                if (m.n > 1) {
+                    const pb = el('div', 'dex-bar'), pf = el('div'); pf.style.width = Math.round(s.p / m.n * 100) + '%'; pb.appendChild(pf);
+                    fx.append(el('div', '', s.p + ' / ' + m.n), pb);
+                }
+                fx.appendChild(el('div', 'next', LM.t('mis.reward', { n: m.coins }) + (m.chest ? ' · ' + LM.t('tuto.rChest') : '') + (m.type === 'relic' ? ' · ' + LM.t('relic.' + m.relic) : '')));
+                card.appendChild(fx);
+            } else card.appendChild(el('div', 'bld-desc', LM.t('mis.allDone')));
+            box.appendChild(card);
+        }
+    },
+
     // Bandeau animé d'une récompense de collection (ne bloque pas le jeu)
     showDexReward(r) {
         const el = this.$('dex-reward');
@@ -831,6 +882,15 @@ LM.ui = {
             ctx.beginPath();
             for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 2.2 : 5; ctx.lineTo(sx + Math.cos(a) * r, sz + Math.sin(a) * r); }
             ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        // 2.8 : zones de recherche des objets cachés (cercle violet, sur le bord quand elles sont loin)
+        for (const a of (LM.missions ? LM.missions.activeHunts() : [])) {
+            let sx = half + (a.x - px) * scale, sz = half + (a.z - pz) * scale;
+            const inside = sx > 0 && sx < S && sz > 0 && sz < S;
+            sx = Math.max(8, Math.min(S - 8, sx)); sz = Math.max(8, Math.min(S - 8, sz));
+            ctx.strokeStyle = '#c77dff'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+            ctx.beginPath(); ctx.arc(sx, sz, inside ? Math.max(6, a.r * scale) : 6, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+            ctx.fillStyle = '#e8c8ff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('?', sx, sz + 3.5);
         }
         if (marks.dog) {
             const sx = half + (marks.dog.x - px) * scale, sz = half + (marks.dog.z - pz) * scale;

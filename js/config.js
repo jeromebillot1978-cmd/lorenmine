@@ -5,7 +5,7 @@
 'use strict';
 window.LM = window.LM || {};
 
-LM.VERSION = '2.7.0';
+LM.VERSION = '2.8.0';
 
 LM.CFG = {
     CHUNK: 16,
@@ -87,6 +87,8 @@ LM.BLOCKS = [
     // 2.3 — dangers des galeries
     { key: 'fragile_stone', hard: 0.5, tier: 0, drop: 'rock', render: 'opaque', tex: { all: 'fragile_stone' } },   // s'effondre sous les pieds
     { key: 'toxic_rock',    hard: 1.8, tier: 1, drop: 'rock', render: 'opaque', tex: { all: 'toxic_rock' } },      // signale une poche de gaz
+    // 2.8 — cache d'un objet caché (sous un cairn de pierres moussues)
+    { key: 'relic',         hard: 1.4, tier: 0, render: 'opaque', tex: { all: 'relic' } },
 ];
 LM.BLOCK_ID = {};
 LM.BLOCKS.forEach((b, i) => { if (b) { b.id = i; LM.BLOCK_ID[b.key] = i; } });

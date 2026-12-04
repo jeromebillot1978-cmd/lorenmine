@@ -17,7 +17,7 @@ LM.tex = {
         'oak_top', 'planks', 'glass', 'leaves', 'torch', 'torch_top', 'bricks', 'bedrock',
         'coal_ore', 'copper_ore', 'iron_ore', 'gold_ore', 'ruby_ore', 'diamond_ore', 'lorenite_ore', 'trader_side',
         'trader_top', 'lava', 'obsidian', 'cactus_side', 'cactus_top', 'bench_top', 'bench_side', 'furnace_top', 'furnace_side', 'apple_leaves',
-        'basalt', 'basalt_top', 'crystal_block', 'mossy_bricks', 'fragile_stone', 'toxic_rock', 'chest_side', 'chest_top',
+        'basalt', 'basalt_top', 'crystal_block', 'mossy_bricks', 'fragile_stone', 'toxic_rock', 'chest_side', 'chest_top', 'relic',
     ],
 
     // Générateur pseudo-aléatoire déterministe (mêmes textures à chaque lancement)
@@ -183,6 +183,16 @@ LM.tex = {
                 break;
             }
             // 2.3 : pierre fissurée (s'effondre) et roche toxique (poche de gaz)
+            // 2.8 : cache d'objet caché (coffret violet et or qui luit)
+            case 'relic': {
+                for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+                    const edge = x < 2 || y < 2 || x > T - 3 || y > T - 3;
+                    px(x, y, edge ? shade(this._hex('#ffcf3a'), 0.85 + r() * 0.25) : shade(this._hex('#5a2a9a'), 0.8 + r() * 0.35));
+                }
+                for (let k = 0; k < 6; k++) { const x = 4 + Math.floor(r() * 8), y = 4 + Math.floor(r() * 8); px(x, y, this._hex('#e8c8ff')); }
+                for (let i = 6; i <= 9; i++) { px(i, 7, this._hex('#fff2b0')); px(7, i - 1, this._hex('#fff2b0')); px(8, i - 1, this._hex('#fff2b0')); }
+                break;
+            }
             case 'fragile_stone': {
                 noiseFill('#8a8a8a', 0.22);
                 const crack = this._hex('#3e3e3e');
@@ -277,7 +287,7 @@ LM.tex = {
         const blockId = LM.BLOCK_ID[key];
         if (blockId) this._drawBlockIcon(ctx, LM.BLOCKS[blockId], S);
         else if (LM.ORES[key]) this._drawGem(ctx, LM.ORES[key], S);
-        else if (key.endsWith('_pickaxe')) this._drawPickaxe(ctx, (LM.PICKAXES.find(p => p.key === key) || {}).color || '#888', S);
+        else if (key.endsWith('_pickaxe')) this._drawPickaxe(ctx, (LM.PICKAXES.find(p => p.key === key) || (LM.RELIC_PICK && LM.RELIC_PICK.key === key ? LM.RELIC_PICK : {})).color || '#888', S);
         else if (key.endsWith('_sword')) this._drawSword(ctx, (LM.WEAPONS[key] || {}).color || '#888', S);
         else if (key === 'bow') this._drawBow(ctx, S);
         else if (key === 'arrow') this._drawArrow(ctx, S);
