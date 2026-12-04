@@ -27,6 +27,14 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
 - **Monde vivant** : herbes, fleurs, champignons, buissons, jeunes arbres, rochers, souches, eau animée ; biomes Volcan et Cristal (au-delà de 130 blocs) ; lieux rares (tour, ruine, grotte spéciale, portail ancien, statue, arbre géant, cristal géant, camp détruit, coffre abandonné) ; poussière, feuilles, papillons, lucioles, fumée, braises.
 - **Sauvegardes** : les anciennes sauvegardes se chargent sans perte ; le Mineraidex reprend les minerais déjà trouvés ; aucune structure n'est ajoutée sur une zone déjà modifiée par le joueur.
 
+## Nouveautés 2.4
+
+- **Premières secondes** : message « Construis un camp pour survivre », coffre de bienvenue gratuit devant le joueur (faisceau doré), bouton du camp qui clignote, aide raccourcie (7 s).
+- **Loup sauvage** dès la première minute de chaque session (affaibli, prime de 15 pièces).
+- **Paliers de session** : coffre spécial à 6 min et gros coffre à 10 min (Réclamer ou pub ×2) — vise la durée de jeu demandée par Playgama.
+- **Production du camp pendant l'absence** (8 h max) et annonce du bonus de demain dans le menu pause.
+- Les coffres ont enfin une vraie texture de coffre.
+
 ## Nouveautés 2.3
 
 - **Dangers de jour** (à partir de la quête 4) : loups sauvages, scorpions (poison), chauves-souris, golems corrompus, araignées géantes, rampants des profondeurs — selon le biome, la profondeur et la progression (`LM.SPAWN`).
@@ -50,6 +58,7 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
 | `js/game.js` | Boucle de jeu, minage, combos, combat, boss, quêtes, flèche de guidage, jour/nuit |
 | `js/progress.js` | Défis du jour, succès, événements hebdomadaires |
 | `js/camp.js` | 2.2 — Camp de base (5 bâtiments × 10 niveaux, bâtiments 3D) et Mineraidex (collection, récompenses) |
+| `js/onboard.js` | 2.4 — Accueil, coffre de bienvenue, loup d'introduction, paliers de session, production hors-ligne |
 | `js/danger.js` | 2.3 — Niveau de danger, dangers des galeries, événements, récompenses de survie, cartes de récompense |
 | `js/decor.js` | 2.2 — Monde vivant : décor instancié, eau animée, repères visibles de loin, particules d'ambiance |
 | `js/ui.js`, `js/world.js`, `js/entities.js`, `js/player.js`, `js/input.js`, `js/save.js`, `js/audio.js`, `js/textures.js`, `js/i18n.js` | Interface, monde, créatures, joueur, commandes, sauvegarde, son, textures, langues |

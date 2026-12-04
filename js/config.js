@@ -5,7 +5,7 @@
 'use strict';
 window.LM = window.LM || {};
 
-LM.VERSION = '2.3.2';
+LM.VERSION = '2.4.0';
 
 LM.CFG = {
     CHUNK: 16,
@@ -73,7 +73,7 @@ LM.BLOCKS = [
     { key: 'lorenite_ore', hard: 6.0, tier: 5, drop: 'lorenite', ore: true, render: 'opaque', tex: { all: 'lorenite_ore' } },
     { key: 'bedrock',      hard: Infinity, tier: 99, drop: null, render: 'opaque', tex: { all: 'bedrock' } },
     { key: 'trader',       hard: Infinity, tier: 99, drop: null, render: 'opaque', tex: { top: 'trader_top', side: 'trader_side', bottom: 'planks' } },
-    { key: 'chest',        hard: 1.2, tier: 0, render: 'opaque', tex: { all: 'planks' } },
+    { key: 'chest',        hard: 1.2, tier: 0, render: 'opaque', tex: { top: 'chest_top', side: 'chest_side', bottom: 'planks' } },   // 2.4 : vraie texture de coffre
     { key: 'lava',         hard: 1.0, tier: 0, drop: null, render: 'opaque', tex: { all: 'lava' } },   // casser la lave brûle
     { key: 'obsidian',     hard: 4.5, tier: 4, render: 'opaque', tex: { all: 'obsidian' } },          // Abysse (couche 5)
     { key: 'cactus',       hard: 0.6, tier: 0, render: 'opaque', tex: { top: 'cactus_top', side: 'cactus_side', bottom: 'cactus_top' } },

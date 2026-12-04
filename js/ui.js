@@ -146,7 +146,7 @@ LM.ui = {
         }
         this.renderControls();
     },
-    showHint() { this.renderHints(); this.$('hint-overlay').classList.add('show'); clearTimeout(this._hintTimer); this._hintTimer = setTimeout(() => this.hideHint(), 14000); },
+    showHint() { this.renderHints(); this.$('hint-overlay').classList.add('show'); clearTimeout(this._hintTimer); this._hintTimer = setTimeout(() => this.hideHint(), 7000); },
     hideHint() {
         if (!this.$('hint-overlay').classList.contains('show')) return;
         this.$('hint-overlay').classList.remove('show');

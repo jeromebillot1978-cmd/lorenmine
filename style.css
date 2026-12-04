@@ -562,3 +562,14 @@ body.dying::after { opacity: 1; transition: opacity 1.2s; background: radial-gra
 #reward-card .rw-block { font-size: 14px; font-weight: 800; }
 #reward-card .rw-bonus { opacity: .7; }
 #reward-card .rw-bonus i { margin-left: 2px; }
+
+/* ------------------------------------------------------------ 2.4 : accueil */
+#onb-title { position: absolute; left: 50%; top: 26%; transform: translateX(-50%); text-align: center; pointer-events: none; z-index: 12; width: min(92vw, 640px); animation: onbIn 5.2s ease both; }
+#onb-title[hidden] { display: none; }
+#onb-title .ot-main { font-size: clamp(22px, 4.2vw, 40px); font-weight: 900; color: #ffe17a; text-shadow: 0 3px 0 #5a3a00, 0 0 24px rgba(255,190,40,.6), 0 2px 8px #000; letter-spacing: .02em; }
+#onb-title .ot-sub { margin-top: 6px; font-size: clamp(14px, 2.2vw, 18px); font-weight: 800; color: #fff; text-shadow: 0 2px 6px #000; }
+@keyframes onbIn { 0% { opacity: 0; transform: translate(-50%, 12px) scale(.9); } 10% { opacity: 1; transform: translate(-50%, 0) scale(1); } 85% { opacity: 1; } 100% { opacity: 0; } }
+#btn-camp.pulse { animation: campPulse 1.3s ease-in-out infinite; border-color: var(--gold); }
+@keyframes campPulse { 50% { box-shadow: 0 0 0 6px rgba(242,193,46,.35), 0 0 18px rgba(242,193,46,.6); } }
+.pause-tomorrow { margin: 4px 0 8px; padding: 6px 10px; border-radius: 10px; background: rgba(242,193,46,.12); border: 1px solid var(--gold-soft); color: var(--gold); font-weight: 800; font-size: 13px; text-align: center; }
+.pause-tomorrow[hidden] { display: none; }

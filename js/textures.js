@@ -17,7 +17,7 @@ LM.tex = {
         'oak_top', 'planks', 'glass', 'leaves', 'torch', 'torch_top', 'bricks', 'bedrock',
         'coal_ore', 'copper_ore', 'iron_ore', 'gold_ore', 'ruby_ore', 'diamond_ore', 'lorenite_ore', 'trader_side',
         'trader_top', 'lava', 'obsidian', 'cactus_side', 'cactus_top', 'bench_top', 'bench_side', 'furnace_top', 'furnace_side', 'apple_leaves',
-        'basalt', 'basalt_top', 'crystal_block', 'mossy_bricks', 'fragile_stone', 'toxic_rock',
+        'basalt', 'basalt_top', 'crystal_block', 'mossy_bricks', 'fragile_stone', 'toxic_rock', 'chest_side', 'chest_top',
     ],
 
     // Générateur pseudo-aléatoire déterministe (mêmes textures à chaque lancement)
@@ -225,6 +225,20 @@ LM.tex = {
             case 'ruby_ore':     noiseFill('#6e6e6e', 0.2); speckles('#d81f4a', '#ff9ab4', 4); break;
             case 'diamond_ore':  noiseFill('#6e6e6e', 0.2); speckles('#4de3e8', '#e6ffff', 4); break;
             case 'lorenite_ore': noiseFill('#3d2f52', 0.3); speckles('#9b4dff', '#f0dcff', 6); break;
+            // 2.4 : coffre reconnaissable (bois rouge foncé, bandes de fer, serrure dorée)
+            case 'chest_side': case 'chest_top': {
+                const wood = this._hex('#6e3b1c'), iron = this._hex('#4a4a52'), lockC = this._hex('#ffcf3a');
+                const top = name === 'chest_top';
+                for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+                    let c = shade(wood, (Math.floor(y / 4) % 2 ? 0.88 : 1) * (0.88 + r() * 0.2));
+                    if (x <= 1 || x >= T - 2) c = shade(iron, 0.9 + r() * 0.2);                  // ferrures
+                    if (!top && (y === 5 || y === 6)) c = shade(iron, 0.85 + r() * 0.15);         // bord du couvercle
+                    if (top && (x === 7 || x === 8)) c = shade(iron, 0.9);
+                    px(x, y, c);
+                }
+                if (!top) { for (let y = 4; y <= 9; y++) for (let x = 6; x <= 9; x++) px(x, y, (x === 6 || y === 9) ? shade(lockC, 0.7) : lockC); px(7, 7, this._hex('#3a2a10')); px(8, 7, this._hex('#3a2a10')); px(6, 4, this._hex('#fff6c8')); }
+                break;
+            }
             case 'trader_side': {
                 const b = this._hex('#8a5a2b'), gold = this._hex('#f2c12e');
                 for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {

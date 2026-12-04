@@ -3,7 +3,7 @@
 <head>
     <!-- Playgama Bridge SDK : premier script de la page, initialisé avant le jeu -->
     <script src="https://bridge.playgama.com/v2/stable/playgama-bridge.js"></script>
-    <script>try { window.bridge.gameVersion = '2.3.2'; } catch (e) {}</script>
+    <script>try { window.bridge.gameVersion = '2.4.0'; } catch (e) {}</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>LorenMine – Mine Deeper</title>
@@ -58,6 +58,7 @@
             <div id="minimap-coords">0, 0, 0</div>
         </div>
 
+        <div id="onb-title" hidden><div class="ot-main"></div><div class="ot-sub"></div></div>
         <div id="event-banner" hidden><div class="ev-title"></div><div class="ev-text"></div><div class="ev-bar"><div></div></div></div>
         <div id="reward-card" hidden>
             <div class="rw-kicker"></div>
@@ -163,6 +164,7 @@
         <div class="panel-head"><h2 data-i18n="pause.title"></h2></div>
         <div class="panel-body menu">
             <button id="btn-resume" class="btn primary" data-i18n="pause.resume"></button>
+            <p id="pause-tomorrow" class="pause-tomorrow" hidden></p>
             <div id="mode-row">
                 <span data-i18n="pause.mode"></span>
                 <div class="seg">
@@ -271,6 +273,7 @@
     <script src="js/decor.js"></script>
     <script src="js/camp.js"></script>
     <script src="js/danger.js"></script>
+    <script src="js/onboard.js"></script>
     <script src="js/player.js"></script>
     <script src="js/entities.js"></script>
     <script src="js/save.js"></script>

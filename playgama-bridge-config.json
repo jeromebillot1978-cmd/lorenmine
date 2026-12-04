@@ -47,6 +47,9 @@
                 },
                 {
                     "id": "creative_unlock"
+                },
+                {
+                    "id": "offline_bonus"
                 }
             ]
         }

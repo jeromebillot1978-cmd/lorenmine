@@ -193,6 +193,7 @@ LM.game = {
         this.dead = false;
         this.wasNight = this.isNight();
         this._worldDirty = false;
+        LM.onboard.start(this.scene);          // 2.4 : accueil, coffre de bienvenue, production hors-ligne
 
         this.applySettings();
         LM.ui.updateCoins(this.coins);
@@ -288,7 +289,7 @@ LM.game = {
         return Object.assign(base, {
             coins: this.coins, health: this.dead ? this.maxHealth() : this.health, healthLevel: this.healthLevel,
             backpack: this.backpack, pickaxe: this.pickaxe, inv: this.inv, mats: this.mats, armor: this.armor, weapons: this.weapons, ammo: this.ammo,
-            quest: { i: this.questIndex, p: this.questProgress }, stats: this.stats, nightCount: this.nightCount,
+            quest: { i: this.questIndex, p: this.questProgress }, stats: Object.assign(this.stats, { lastSeen: Date.now() }), nightCount: this.nightCount,
         }, LM.camp.serialize(this));
     },
 
@@ -369,6 +370,8 @@ LM.game = {
         LM.ui.close();
     },
     _refreshPauseMenu() {
+        const tm = document.getElementById('pause-tomorrow');
+        if (tm) { tm.hidden = this.mode !== 'survival'; tm.textContent = LM.onboard.tomorrowText(); }
         document.getElementById('btn-mode-survival').classList.toggle('active', this.mode === 'survival');
         document.getElementById('btn-mode-creative').classList.toggle('active', this.mode === 'creative');
         document.getElementById('btn-cycle').classList.toggle('active', this.cycleAuto);
@@ -585,6 +588,7 @@ LM.game = {
         if (tab) LM.ui._campTab = tab;
         LM.ui.open('panel-camp');
         LM.ui.renderCamp();
+        document.getElementById('btn-camp').classList.remove('pulse');
     },
 
     toggleBag() {
@@ -720,6 +724,7 @@ LM.game = {
         this._worldDirty = true;
         LM.audio.play('pickup');
         if (this.mode !== 'survival') { LM.ui.toast(LM.t('msg.chestCreative'), 'gold'); return; }
+        if (LM.onboard.tryWelcomeChest(hit)) return;        // 2.4 : coffre de bienvenue
         // 2.3 : coffre d'un lieu rare = coffre spécial (3 tirages, pub ×2 facultative)
         if (LM.world.poisNear(hit.x, hit.z, 26).some(p => Math.hypot(p.x - hit.x, p.z - hit.z) < 26)) {
             const loot = this.rollChestLoot(3);
@@ -940,6 +945,7 @@ LM.game = {
         if (this.mode !== 'survival') return;
         this.stats.kills++;
         if (this.stats.life) this.stats.life.kills++;
+        LM.onboard.onKill(mob);
         LM.progress.bump(this, 'kills', 1);
         LM.progress.eventBump(this, 'kill', 1);
         if (mob.boss) {
@@ -1857,7 +1863,9 @@ LM.game = {
         const life = Math.floor(LM.danger.lifeTime());
         const mmss = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
         const keys = this.touchMode ? '' : ' ' + LM.t('bonus.keys', { v: LM.ui.keyLabel('KeyV'), x: LM.ui.keyLabel('KeyX') });
-        document.getElementById('play-bonus-text').textContent = ready ? (this.touchMode ? LM.t('bonus.ready') : LM.t('bonus.readyPc') + keys) : LM.t('bonus.survival', { t: mmss(t), life: mmss(life) });
+        const ms = LM.onboard.nextMilestone();
+        const next = ms ? ' · ' + LM.t('bonus.milestone', { m: ms.min, t: mmss(Math.ceil(ms.left)) }) : '';
+        document.getElementById('play-bonus-text').textContent = ready ? (this.touchMode ? LM.t('bonus.ready') : LM.t('bonus.readyPc') + keys) : LM.t('bonus.survival', { t: mmss(t), life: mmss(life) }) + next;
     },
 
     _refreshHud() {
@@ -1975,7 +1983,7 @@ LM.game = {
             });
             this._updateTime(dt);
             this.stats.playTime += dt;
-            if (this.mode === 'survival' && !this.dead) { if (this.stats.life) this.stats.life.t += dt; LM.danger.update(dt); }
+            if (this.mode === 'survival' && !this.dead) { if (this.stats.life) this.stats.life.t += dt; LM.danger.update(dt); LM.onboard.update(dt); }
             if (this.mode === 'creative') this._creativeReward(dt);
             this._checkPlayBonus(dt);
             // Indication près du comptoir
