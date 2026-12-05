@@ -140,6 +140,7 @@ LM.missions = {
         LM.rewards.offer({ kind: 'mission', title: LM.t('mis.done', { w: LM.t('world.' + w) }), coins: m.coins + loot.coins, items: loot.items, placement: 'quest_reward' });
         LM.audio.play('quest');
         LM.platform.track('mission_done', { id: m.id, world: w, total: this.doneCount() });
+        LM.telemetry.complete('mission', m.id, this.st()[w].i, { world: w });
         const next = this.current(w);
         this._pendingWin = { kind: 'done', w, m, coins: m.coins + loot.coins };   // fenêtre « mission accomplie » dès que l'écran est libre
         g.saveGame();

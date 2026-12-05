@@ -125,6 +125,8 @@ LM.tutorial = {
         LM.audio.play('quest');
         this._celebrate();
         LM.platform.track('tutorial_step', { step: s.step + 1 });
+        LM.telemetry.complete('tutorial', 'tuto_' + (s.step + 1), s.step + 1);
+        if (s.step + 1 >= this.STEPS.length) LM.platform.track('milestone', { milestone_id: 'tutorial_completed', step_index: this.STEPS.length });
         const done = s.step + 1 >= this.STEPS.length;
         this._result = { step: s.step, coins: r.coins, extra };
         if (done) { s.done = true; document.body.classList.remove('tuto'); }

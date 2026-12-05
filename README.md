@@ -35,6 +35,13 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
   Progression dans la sauvegarde (`stats.tutorial`) ; les joueurs existants ne le voient pas.
 - **Coffre quotidien** pour les joueurs qui reviennent, qui grossit avec la **série de jours consécutifs** (affichée dans le menu pause).
 
+## Nouveautés 3.1 — suivi des étapes clés (télémétrie Playgama)
+Nouveau fichier `js/telemetry.js`, d'après le guide télémétrie Playgama. Événements aux noms stables, avec le parcours dans `track` :
+- `progression_started` / `progression_completed` (avec `step_s`, la durée de l'étape) / `progression_failed` (mort pendant l'étape) / `progression_abandoned` (page quittée pendant l'étape, avec `play_s`).
+- `track` : `tutorial` (tuto_1..3), `quest` (q_*), `mission` (pl1..cr3, avec `world`), `boss` (stone_golem, spider_queen, magma_king), `flat` (build).
+- `mode_started` (survival ou flat) et `milestone` `tutorial_completed`.
+- Les événements existants (tutorial_step, mission_done, etc.) sont gardés ; session, temps de jeu et pubs restent mesurés par le Bridge.
+
 ## Correctif 3.0.1 — les créatures ne restent plus collées
 - Après 3 coups d'affilée, une créature recule 3 s (on peut fuir ou riposter), puis revient.
 - Le temps de poursuite n'est plus remis à zéro à chaque coup : au bout de 40 s, elle abandonne toujours et s'éloigne.

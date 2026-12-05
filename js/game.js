@@ -87,6 +87,7 @@ LM.game = {
 
         window.addEventListener('resize', () => this._onResize());
         window.addEventListener('pagehide', () => { this.saveAll(); LM.platform.storage.flush(); });
+        LM.telemetry.init();     // 3.1 : étape où le joueur quitte la page
         document.addEventListener('visibilitychange', () => { if (document.hidden) { this.saveAll(); LM.platform.storage.flush(); } });
         this.clock = new THREE.Clock();
         this._loop();
@@ -162,6 +163,8 @@ LM.game = {
         this._clearArena();
         this.mode = mode;
         this.settings.mode = mode;
+        LM.telemetry.reset();
+        LM.platform.track('mode_started', { mode: mode === 'creative' ? 'flat' : 'survival', fresh: !!fresh });
         LM.save.saveSettings(this.settings);
         document.body.classList.toggle('creative', mode === 'creative');
         document.body.classList.toggle('survival', mode === 'survival');
@@ -1013,7 +1016,8 @@ LM.game = {
             this._updateBossBar();
             this.stats.bonusChest = (this.stats.bonusChest || 0) + 1;
             this.questEvent('boss', null, 1);
-            LM.platform.track('milestone', { milestone_id: 'boss_defeated', boss_id: mob.key || 'boss' });
+            LM.platform.track('milestone', { milestone_id: 'boss_defeated', boss_id: mob.bossKey || 'boss' });
+            LM.telemetry.complete('boss', mob.bossKey || 'boss', this.nightCount || 0);
             this.bossCooldown = 8;   // pause avant le boss suivant de la file
             this._clearArena();
         }
@@ -1310,7 +1314,8 @@ LM.game = {
             if (L.t > (this.stats.bestLife || 0)) { this.stats.bestLife = L.t; this._death.best = L.t > 60; }
             this.coins -= loss;            // appliqué tout de suite (rendu si on se relève)
             LM.ui.updateCoins(this.coins);
-            { const q = this.currentQuest(); LM.platform.track('progression_failed', { step_id: q ? q.id : 'all_done', step_index: this.questIndex + 1, night: this.isNight(), cause: this._death.cause, life_s: Math.round(L.t) }); }
+            { const q = this.currentQuest(); LM.telemetry.fail('quest', q ? q.id : 'all_done', this.questIndex + 1, { night: this.isNight(), cause: this._death.cause, life_s: Math.round(L.t) }); }
+            LM.telemetry.onDeath(this._death.cause);
         }
         // Animation de mort (la caméra tombe, l'écran rougit), puis l'écran de choix
         this._deathAnim = 0;
@@ -1600,7 +1605,7 @@ LM.game = {
         const q = this.currentQuest();
         if (!q) return;
         const r = q.reward || {};
-        LM.platform.track('progression_completed', { step_id: q.id, step_index: this.questIndex + 1 });
+        LM.telemetry.complete('quest', q.id, this.questIndex + 1);
         this.questIndex++;
         this.questProgress = 0;
         LM.audio.play('quest');
