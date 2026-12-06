@@ -272,6 +272,7 @@ LM.missions = {
     },
     _showDone(pw) {
         const next = this.current(pw.w);
+        this._adAfterWin = true;      // 3.2 : pub plein écran possible à la fermeture (pause naturelle)
         LM.tutorial._celebrate();
         let html = `<div class="tt-win"><div class="tt-check"></div><div><b>${LM.t('mis.doneTitle')}</b><span>${this.label(pw.m)}</span></div></div>`;
         if (next) {

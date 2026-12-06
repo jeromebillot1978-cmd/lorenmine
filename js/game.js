@@ -56,6 +56,7 @@ LM.game = {
         LM.entities.init(this.scene);
         LM.danger.init(this.scene);       // 2.3 : dangers, événements, récompenses de survie
         LM.dog.init(this.scene);          // 2.5 : étoiles et chien fidèle
+        LM.adOffers.init(this.scene);     // 3.2 : roue, coffre doré, torche (pubs au choix)
         LM.player.init();
         LM.input.init(this.renderer.domElement);
         this._bindInput();
@@ -164,6 +165,7 @@ LM.game = {
         this.mode = mode;
         this.settings.mode = mode;
         LM.telemetry.reset();
+        if (LM.adOffers.scene) LM.adOffers.reset();
         LM.platform.track('mode_started', { mode: mode === 'creative' ? 'flat' : 'survival', fresh: !!fresh });
         LM.save.saveSettings(this.settings);
         document.body.classList.toggle('creative', mode === 'creative');
@@ -1019,6 +1021,7 @@ LM.game = {
             LM.platform.track('milestone', { milestone_id: 'boss_defeated', boss_id: mob.bossKey || 'boss' });
             LM.telemetry.complete('boss', mob.bossKey || 'boss', this.nightCount || 0);
             this.bossCooldown = 8;   // pause avant le boss suivant de la file
+            setTimeout(() => this.naturalBreakAd('boss'), 3500);   // 3.2 : moment de victoire = pause naturelle
             this._clearArena();
         }
     },
@@ -2073,6 +2076,7 @@ LM.game = {
             this._updateTime(dt);
             this.stats.playTime += dt;
             if (this.mode === 'survival' && !this.dead) { if (this.stats.life) this.stats.life.t += dt; LM.danger.update(dt); LM.onboard.update(dt); LM.dog.update(dt); LM.tutorial.update(dt); LM.missions.update(dt); }
+            LM.adOffers.update(dt);
             if (this.mode === 'creative') this._creativeReward(dt);
             this._checkPlayBonus(dt);
             // Indication près du comptoir

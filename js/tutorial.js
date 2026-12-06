@@ -182,6 +182,8 @@ LM.tutorial = {
     closeWindow() {
         LM.ui.close();
         LM.game._focusGame && LM.game._focusGame();
+        // 3.2 : après « mission accomplie », pub plein écran possible (pause naturelle, règles habituelles)
+        if (this._winWhat === 'mission' && LM.missions && LM.missions._adAfterWin) { LM.missions._adAfterWin = false; setTimeout(() => LM.game.naturalBreakAd('mission'), 400); }
         // Après la fin : annonce de la quête des étoiles
         if (this._winWhat === 'end' && LM.onboard && !LM.game.stats.dog) {
             setTimeout(() => LM.onboard._title(LM.t('onb.starsTitle'), LM.t('onb.starsSub', { n: 0, t: LM.dog.STARS }), 'stars'), 600);

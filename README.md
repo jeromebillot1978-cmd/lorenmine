@@ -35,6 +35,12 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
   Progression dans la sauvegarde (`stats.tutorial`) ; les joueurs existants ne le voient pas.
 - **Coffre quotidien** pour les joueurs qui reviennent, qui grossit avec la **série de jours consécutifs** (affichée dans le menu pause).
 
+## Nouveautés 3.2 — plus de pubs (au choix du joueur) et pauses
+- Roue de la chance (bouton roue en haut à droite) : 1 tour gratuit par jour, puis 3 tours avec pub (`wheel_spin`). Gains : pièces, charbon, fer, or, coffre rare, jackpot (selon la progression).
+- Coffre doré au camp toutes les 5 min de jeu, près du comptoir : s'ouvre avec une pub (`golden_chest`).
+- Torche protectrice la nuit quand des monstres approchent : pub = monstres tenus à distance 1 min (`night_ward`), puis 3 min d'attente.
+- Pubs plein écran : au plus une toutes les 2 min 30 (au lieu de 3 min), et aussi après une victoire contre un boss et à la fermeture de la fenêtre « Mission accomplie ».
+
 ## Nouveautés 3.1 — suivi des étapes clés (télémétrie Playgama)
 Nouveau fichier `js/telemetry.js`, d'après le guide télémétrie Playgama. Événements aux noms stables, avec le parcours dans `track` :
 - `progression_started` / `progression_completed` (avec `step_s`, la durée de l'étape) / `progression_failed` (mort pendant l'étape) / `progression_abandoned` (page quittée pendant l'étape, avec `play_s`).

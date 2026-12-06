@@ -65,6 +65,15 @@
                 },
                 {
                     "id": "build_kit"
+                },
+                {
+                    "id": "wheel_spin"
+                },
+                {
+                    "id": "golden_chest"
+                },
+                {
+                    "id": "night_ward"
                 }
             ]
         },

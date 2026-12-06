@@ -664,3 +664,25 @@ body.tuto #play-bonus { top: calc(var(--gap) + var(--safe-t) + 118px); }
 #bag-items .card.empty img { filter: grayscale(1) opacity(.45); }
 #bag-items .flat-ad { display: block; margin-top: 4px; padding: 3px 6px; font-size: 11px; font-weight: 900; color: #fff; border-radius: 6px; background: #c13bd8; cursor: pointer; }
 #bag-items .flat-ad:hover { background: #ff2bd6; }
+
+/* 3.2 : roue de la chance, coffre doré, torche protectrice */
+#ad-offers { position: absolute; top: calc(var(--gap) + var(--safe-t) + 122px); left: calc(var(--gap) + var(--safe-l)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; z-index: 6; }
+.ad-offer { pointer-events: auto; padding: 9px 14px; border: 0; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 800; color: #fff; cursor: pointer;
+  background: linear-gradient(90deg, #ff2bd6, #b45cff); box-shadow: 0 0 14px rgba(255, 43, 214, .5); animation: bonusPulse 1.4s ease-in-out infinite; text-align: left; max-width: 46vw; }
+.ad-offer::before { content: '▶ '; }
+.ad-offer.gold { background: linear-gradient(90deg, #f2b705, #ff8a00); color: #2a1600; box-shadow: 0 0 14px rgba(255, 190, 0, .6); }
+.ad-offer.wardOn { background: rgba(255, 140, 40, .85); animation: none; cursor: default; }
+.ad-offer.wardOn::before { content: '🔥 '; }
+#btn-wheel { position: relative; }
+#btn-wheel.has-free::after { content: ''; position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: #ff3b5c; box-shadow: 0 0 6px #ff3b5c; }
+.wheel-wrap { position: relative; width: min(300px, 70vw); aspect-ratio: 1; margin: 6px auto 4px; }
+#wheel-disc { position: absolute; inset: 0; border-radius: 50%; border: 5px solid #f2c12e; box-shadow: 0 0 20px rgba(242,193,46,.45), inset 0 0 18px rgba(0,0,0,.4); transition: transform 4s cubic-bezier(.17,.67,.2,1); }
+.wheel-label { position: absolute; left: 50%; top: 0; width: 70px; margin-left: -35px; height: 50%; transform-origin: 50% 100%; text-align: center; padding-top: 11%;
+  font-weight: 900; font-size: 13px; line-height: 1.1; color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; }
+.wheel-hub { position: absolute; left: 50%; top: 50%; width: 16%; height: 16%; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(#ffe48a, #c9910b); border: 3px solid #5a3a00; }
+.wheel-arrow { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); width: 0; height: 0; border-left: 14px solid transparent; border-right: 14px solid transparent; border-top: 26px solid #ff3b5c; z-index: 2; filter: drop-shadow(0 2px 2px #000); }
+.wheel-info { text-align: center; margin: 4px 16px 8px; min-height: 2.4em; }
+.wheel-spin { margin: 0 18px 18px; font-size: 17px; }
+.wheel-spin.ad { background: linear-gradient(90deg, #ff2bd6, #b45cff); color: #fff; }
+.wheel-spin.ad::before { content: '▶ '; }
+.wheel-spin:disabled { opacity: .5; cursor: default; }
