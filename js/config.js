@@ -5,7 +5,7 @@
 'use strict';
 window.LM = window.LM || {};
 
-LM.VERSION = '3.3.1';
+LM.VERSION = '3.3.2';
 
 LM.CFG = {
     CHUNK: 16,
@@ -40,7 +40,7 @@ LM.CFG = {
     PLAY_BONUS_STEPS: [{ sec: 120, coins: 25 }, { sec: 240, coins: 50 }, { sec: 420, coins: 150 }, { sec: 720, coins: 250 }],
     FALL_SAFE_SPEED: 14.5,   // ~4 blocs de chute sans dégâts
     DAILY_COINS: 25,
-    MIDGAME_AD_DELAY: 150,   // secondes minimum entre deux pubs interstitielles
+    MIDGAME_AD_DELAY: 0,     // 3.3.2 : plus utilisé — la Bridge Playgama décide de la fréquence des pubs plein écran
     START_HEALTH: 20,
     MAX_TORCH_LIGHTS: 6,
 };

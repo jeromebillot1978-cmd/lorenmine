@@ -35,6 +35,10 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
   Progression dans la sauvegarde (`stats.tutorial`) ; les joueurs existants ne le voient pas.
 - **Coffre quotidien** pour les joueurs qui reviennent, qui grossit avec la **série de jours consécutifs** (affichée dans le menu pause).
 
+## Correctif 3.3.2 — sauvegarde transmise tout de suite, pubs plein écran sans délai maison
+- Au lancement (2,5 s), à chaque pause, onglet caché ou page quittée : sauvegarde transmise immédiatement à la plateforme (`bridge.storage.flush()`), avec une clé `lorenmine_session` qui garantit une écriture.
+- Pubs plein écran : plus de délai de 2 min 30 entre deux pubs ni d'attente de 2 min au début (règle 7 du SDK Playgama : la Bridge décide de la fréquence). Le jeu choisit seulement les moments, jamais pendant le tutoriel.
+
 ## Correctif 3.3.1 — sauvegarde Playgama
 - L'outil de test Playgama signalait « The game did not save progress » : chaque modification repoussait l'écriture de 3 s, donc en jouant sans arrêt rien n'était envoyé. Désormais l'écriture part au plus tard 3 s après la première modification.
 - Première sauvegarde envoyée 2,5 s après le lancement, et sauvegarde à chaque pause.

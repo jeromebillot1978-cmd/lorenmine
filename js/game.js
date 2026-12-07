@@ -87,12 +87,12 @@ LM.game = {
         if (LM.save.migratedNow) setTimeout(() => LM.ui.toast(LM.t('msg.migrated'), 'gold'), 800);
 
         window.addEventListener('resize', () => this._onResize());
-        window.addEventListener('pagehide', () => { this.saveAll(); LM.platform.storage.flush(); });
+        window.addEventListener('pagehide', () => { this.saveAll(); LM.platform.storage.flush(true); });
         LM.telemetry.init();     // 3.1 : étape où le joueur quitte la page
         // 3.3.1 : première sauvegarde envoyée à Playgama peu après le lancement (la plateforme vérifie
         // que le jeu enregistre la progression, même si le joueur n'a pas encore cliqué pour jouer)
-        setTimeout(() => { this.saveAll(); LM.platform.storage.flush(); }, 2500);
-        document.addEventListener('visibilitychange', () => { if (document.hidden) { this.saveAll(); LM.platform.storage.flush(); } });
+        setTimeout(() => { this.saveAll(); LM.platform.storage.touch('start'); }, 2500);
+        document.addEventListener('visibilitychange', () => { if (document.hidden) { this.saveAll(); LM.platform.storage.flush(true); } });
         this.clock = new THREE.Clock();
         this._loop();
     },
@@ -1216,16 +1216,16 @@ LM.game = {
     // fermeture de la boutique ou pause demandée par le joueur. Espacée d'au moins 3 minutes.
     // 2.7 : pub plein écran (interstitiel) uniquement aux PAUSES NATURELLES — jamais en pleine action :
     //   réapparition au camp, retour au camp (H), ouverture du menu pause, fermeture de la boutique ou du camp.
-    // Règles : 3 min minimum entre deux pubs (MIDGAME_AD_DELAY), rien pendant les 2 premières minutes
+    // Règles : la fréquence est celle de la Bridge (pas de délai maison), rien pendant le tutoriel
     // de jeu ni pendant le tutoriel, et le Bridge Playgama peut encore refuser un appel trop rapproché.
     _midgameAd() {},
     _canBreakAd() {
+        // 3.3.2 : plus de délai maison entre deux pubs — la Bridge Playgama décide de la fréquence
+        // (règle 7 du SDK). Le jeu choisit seulement les moments : pas pendant le tutoriel.
         if (!LM.platform.active || !this.started) return false;
-        if ((this._sessionPlay || 0) < 120) return false;                     // laisse le joueur découvrir le jeu
         if (document.visibilityState !== 'visible' || !document.hasFocus()) return false;   // jamais dans un onglet caché
         if (LM.tutorial && LM.tutorial.active()) return false;
-        const now = Date.now();
-        return !this._lastMidgameAd || now - this._lastMidgameAd >= LM.CFG.MIDGAME_AD_DELAY * 1000;
+        return true;
     },
     // Lance la pub si c'est permis ; la promesse se résout quand le jeu peut continuer
     async naturalBreakAd(reason) {
@@ -1235,7 +1235,6 @@ LM.game = {
         LM.platform.track('interstitial_break', { reason: reason || 'pause', mode: this.mode });
         const shown = await LM.platform.midgame();
         this._breakBusy = false;
-        if (!shown) this._lastMidgameAd = Date.now() - (LM.CFG.MIDGAME_AD_DELAY - 30) * 1000;   // refusée : nouvel essai dans 30 s
         return shown;
     },
 
@@ -2115,7 +2114,7 @@ LM.game = {
         const paused = this.paused;
         this._perfSample(rawDt);
         if (paused) LM.platform.gameplayStop(); else LM.platform.gameplayStart();
-        if (paused && !this._wasPaused && this.started) { this.saveAll(); LM.platform.storage.flush(); }   // 3.3.1 : on enregistre à chaque pause
+        if (paused && !this._wasPaused && this.started) { this.saveAll(); LM.platform.storage.touch('pause'); }   // 3.3.1 : on enregistre à chaque pause
         this._wasPaused = paused;
         document.getElementById('click-to-play').classList.toggle('show', this.started && this.needClick && !LM.ui.openPanel && !this.dead);
 

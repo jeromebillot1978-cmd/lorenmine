@@ -271,13 +271,25 @@ LM.platform = {
             if (this._timer) return;
             this._timer = setTimeout(() => this.flush(), 3000);
         },
-        flush() {
+        // now = true : la Bridge transmet tout de suite à la plateforme (sinon elle regroupe sur 5 s)
+        flush(now) {
             if (this._timer) { clearTimeout(this._timer); this._timer = null; }
             if (!this._dirty.size || !LM.platform.ready) { this._dirty.clear(); return; }
             const keys = [...this._dirty];
             const values = keys.map(k => this._cache[k]);
             this._dirty.clear();
-            try { bridge.storage.set(keys, values).catch(() => {}); } catch (e) {}
+            try {
+                const p = bridge.storage.set(keys, values);
+                if (now && bridge.storage.flush) Promise.resolve(p).then(() => bridge.storage.flush()).catch(() => {});
+                else if (p && p.catch) p.catch(() => {});
+            } catch (e) {}
+        },
+        // 3.3.2 : marque la session (lancement, pause) : la plateforme voit toujours une sauvegarde
+        touch(reason) {
+            const k = 'lorenmine_session';
+            let n = 0; try { n = (JSON.parse(this._cache[k] || '{}').n || 0); } catch (e) {}
+            this.set(k, JSON.stringify({ t: Date.now(), n: n + (reason === 'start' ? 1 : 0), r: reason }));
+            this.flush(true);
         },
     },
 };
