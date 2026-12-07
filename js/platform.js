@@ -264,8 +264,11 @@ LM.platform = {
             this._dirty.delete(key);
             if (LM.platform.ready) { try { bridge.storage.delete([key]).catch(() => {}); } catch (e) {} }
         },
+        // 3.3.1 : écriture au plus tard 3 s après la PREMIÈRE modification. Avant, chaque nouvelle
+        // modification repoussait l'écriture : en jouant sans arrêt (minage, faim qui baisse),
+        // rien n'était jamais envoyé à Playgama (signalé par l'outil de test « Game Saves »).
         _schedule() {
-            if (this._timer) clearTimeout(this._timer);
+            if (this._timer) return;
             this._timer = setTimeout(() => this.flush(), 3000);
         },
         flush() {

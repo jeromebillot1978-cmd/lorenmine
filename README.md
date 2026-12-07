@@ -35,6 +35,10 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
   Progression dans la sauvegarde (`stats.tutorial`) ; les joueurs existants ne le voient pas.
 - **Coffre quotidien** pour les joueurs qui reviennent, qui grossit avec la **série de jours consécutifs** (affichée dans le menu pause).
 
+## Correctif 3.3.1 — sauvegarde Playgama
+- L'outil de test Playgama signalait « The game did not save progress » : chaque modification repoussait l'écriture de 3 s, donc en jouant sans arrêt rien n'était envoyé. Désormais l'écriture part au plus tard 3 s après la première modification.
+- Première sauvegarde envoyée 2,5 s après le lancement, et sauvegarde à chaque pause.
+
 ## Nouveautés 3.3 — maison et faim
 - Nouveaux blocs : fenêtre, porte (2 blocs de haut, clic droit pour ouvrir/fermer, s'oriente selon le regard ; fermée, les monstres ne passent pas), escalier (4 sens), lit (clic droit : point de réapparition ; la nuit, passe au matin et soigne, sauf monstre à moins de 10 blocs).
 - Établi : porte (6 planches), 4 escaliers (6 planches), 2 fenêtres (1 verre + 1 planche), lit (3 planches + 3 laines). Boutique : pain, porte, escaliers, fenêtres, lit. Monde plat : les 4 nouveaux blocs dans le kit.

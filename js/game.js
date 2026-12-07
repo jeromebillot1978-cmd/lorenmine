@@ -89,6 +89,9 @@ LM.game = {
         window.addEventListener('resize', () => this._onResize());
         window.addEventListener('pagehide', () => { this.saveAll(); LM.platform.storage.flush(); });
         LM.telemetry.init();     // 3.1 : étape où le joueur quitte la page
+        // 3.3.1 : première sauvegarde envoyée à Playgama peu après le lancement (la plateforme vérifie
+        // que le jeu enregistre la progression, même si le joueur n'a pas encore cliqué pour jouer)
+        setTimeout(() => { this.saveAll(); LM.platform.storage.flush(); }, 2500);
         document.addEventListener('visibilitychange', () => { if (document.hidden) { this.saveAll(); LM.platform.storage.flush(); } });
         this.clock = new THREE.Clock();
         this._loop();
@@ -2112,6 +2115,8 @@ LM.game = {
         const paused = this.paused;
         this._perfSample(rawDt);
         if (paused) LM.platform.gameplayStop(); else LM.platform.gameplayStart();
+        if (paused && !this._wasPaused && this.started) { this.saveAll(); LM.platform.storage.flush(); }   // 3.3.1 : on enregistre à chaque pause
+        this._wasPaused = paused;
         document.getElementById('click-to-play').classList.toggle('show', this.started && this.needClick && !LM.ui.openPanel && !this.dead);
 
         LM.world.update(P.pos.x, P.pos.z, paused ? 10 : (this.touchMode ? 4 : 6));
