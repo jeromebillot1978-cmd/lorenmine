@@ -3,7 +3,7 @@
 <head>
     <!-- Playgama Bridge SDK : premier script de la page, initialisé avant le jeu -->
     <script src="https://bridge.playgama.com/v2/stable/playgama-bridge.js"></script>
-    <script>try { window.bridge.gameVersion = '3.2.0'; } catch (e) {}</script>
+    <script>try { window.bridge.gameVersion = '3.3.0'; } catch (e) {}</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>LorenMine – Mine Deeper</title>
@@ -88,6 +88,7 @@
             <div id="item-name"></div>
             <div id="status-row">
                 <div id="health" class="meter"><img class="ico" data-icon="heart" alt=""><div class="bar"><div id="health-fill"></div></div><span id="health-text">20</span></div>
+                <div id="hunger" class="meter survival-only"><img class="ico" data-icon="food" alt=""><div class="bar"><div id="hunger-fill"></div></div><span id="hunger-text">20</span></div>
                 <div id="pack" class="meter"><img class="ico" data-icon="backpack" alt=""><div class="bar"><div id="pack-fill"></div></div><span id="pack-text">0/120</span></div>
                 <div id="weapon-chip" class="meter"><img id="weapon-icon" class="ico" alt=""><span id="ammo-text"></span></div>
             </div>

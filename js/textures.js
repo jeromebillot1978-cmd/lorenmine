@@ -18,6 +18,7 @@ LM.tex = {
         'coal_ore', 'copper_ore', 'iron_ore', 'gold_ore', 'ruby_ore', 'diamond_ore', 'lorenite_ore', 'trader_side',
         'trader_top', 'lava', 'obsidian', 'cactus_side', 'cactus_top', 'bench_top', 'bench_side', 'furnace_top', 'furnace_side', 'apple_leaves',
         'basalt', 'basalt_top', 'crystal_block', 'mossy_bricks', 'fragile_stone', 'toxic_rock', 'chest_side', 'chest_top', 'relic',
+        'window', 'door_bottom', 'door_top', 'bed_top', 'bed_side',
     ],
 
     // Générateur pseudo-aléatoire déterministe (mêmes textures à chaque lancement)
@@ -193,6 +194,46 @@ LM.tex = {
                 for (let i = 6; i <= 9; i++) { px(i, 7, this._hex('#fff2b0')); px(7, i - 1, this._hex('#fff2b0')); px(8, i - 1, this._hex('#fff2b0')); }
                 break;
             }
+            // 3.3 : fenêtre (cadre en bois, vitre en croix), porte (bas plein, haut vitré), lit
+            case 'window': {
+                const wood = this._hex('#8a5a2b');
+                for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+                    const frame = x < 2 || y < 2 || x > T - 3 || y > T - 3 || x === 7 || x === 8 || y === 7 || y === 8;
+                    if (frame) px(x, y, shade(wood, 0.85 + r() * 0.2), 255);
+                    else if (x - y === 3 || x - y === 4) px(x, y, this._hex('#ffffff'), 150);
+                    else px(x, y, this._hex('#b6e2ff'), 70);
+                }
+                break;
+            }
+            case 'door_bottom': case 'door_top': {
+                const wood = this._hex('#9a6a35'), dark = this._hex('#5e3b17');
+                for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+                    let c = shade(wood, 0.82 + r() * 0.25);
+                    if (x === 0 || x === T - 1 || (name === 'door_top' && y === 0) || (name === 'door_bottom' && y === T - 1)) c = dark;
+                    if (x % 5 === 0) c = shade(wood, 0.7);
+                    if (name === 'door_top' && x > 2 && x < T - 3 && y > 2 && y < 10) c = (x === 7 || x === 8 || y === 6) ? dark : this._hex('#b6e2ff');
+                    if (name === 'door_bottom' && (x === 12 || x === 13) && (y === 2 || y === 3)) c = this._hex('#e8c050');
+                    px(x, y, c);
+                }
+                break;
+            }
+            case 'bed_top': {
+                for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+                    let c = y < 5 ? shade(this._hex('#f4f4f4'), 0.9 + r() * 0.1) : shade(this._hex('#c0392b'), 0.85 + r() * 0.2);
+                    if (x === 0 || x === T - 1 || y === 0 || y === T - 1) c = this._hex('#6b4220');
+                    if (y >= 5 && (x + y) % 6 === 0) c = shade(this._hex('#e05a4a'), 1);
+                    px(x, y, c);
+                }
+                break;
+            }
+            case 'bed_side': {
+                for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+                    let c = y < 9 ? shade(this._hex('#c0392b'), 0.85 + r() * 0.2) : shade(this._hex('#8a5a2b'), 0.8 + r() * 0.2);
+                    if (y === 8) c = this._hex('#f4f4f4');
+                    px(x, y, c);
+                }
+                break;
+            }
             case 'fragile_stone': {
                 noiseFill('#8a8a8a', 0.22);
                 const crack = this._hex('#3e3e3e');
@@ -294,6 +335,10 @@ LM.tex = {
         else if (key === 'coin') this._drawCoin(ctx, S);
         else if (key === 'backpack') this._drawBackpack(ctx, S);
         else if (key === 'heart') this._drawHeart(ctx, S);
+        else if (key === 'bread') this._px(ctx, ['................', '................', '................', '.....bbbbbb.....', '...bbllllllbb...', '..bllcllcllclb..', '..bllllllllllb..', '..blcllcllcllb..', '..bllllllllllb..', '..bbllllllllbb..', '...bbbbbbbbbb...', '................', '................', '................', '................', '................'], { b: '#7a4a1a', l: '#d9a050', c: '#f0d08a' }, S);
+        else if (key === 'berries') this._px(ctx, ['................', '.......gg.......', '......g..g......', '.....g....gg....', '....rr...rr.....', '...rrrr.rrrr....', '...rhrr.rhrr....', '...rrrr.rrrr....', '....rrrrrr......', '.....rrrr.......', '.....rhrr.......', '.....rrrr.......', '......rr........', '................', '................', '................'], { g: '#3c7a2c', r: '#9b1d4a', h: '#ff8ab0' }, S);
+        else if (key === 'stew') this._px(ctx, ['................', '................', '.....w..w.......', '......w..w......', '.....w..w.......', '................', '..bbbbbbbbbbbb..', '..bssmsssmsssb..', '..bsmsssssmssb..', '...bsssssssb....', '...bbbbbbbbbb...', '....bbbbbbbb....', '.....bbbbbb.....', '................', '................', '................'], { b: '#8a5a2b', s: '#c9772f', m: '#7a3b12', w: '#e8e8e8' }, S);
+        else if (key === 'food') this._px(ctx, ['................', '................', '.........mmm....', '........mmmmm...', '.......mmmhmmm..', '......mmmhmmmm..', '......mmmmmmmm..', '......mmmmmmm...', '.....wmmmmmm....', '....ww.mmmm.....', '...ww...........', '..www...........', '.ww.w...........', '..w.............', '................', '................'], { m: '#b5651d', h: '#e8a060', w: '#f4efe2' }, S);
         else if (key === 'apple') { ctx.fillStyle = '#d62828'; ctx.beginPath(); ctx.arc(16, 18, 8, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#3c7a2c'; ctx.fillRect(15, 6, 2, 5); }
         else if (LM.MAT_COLORS && LM.MAT_COLORS[key]) { ctx.fillStyle = LM.MAT_COLORS[key]; ctx.fillRect(7, 7, 18, 18); ctx.strokeStyle = '#222'; ctx.strokeRect(7.5, 7.5, 17, 17); }
         else if (key === 'hand') this._drawFist(ctx, S);

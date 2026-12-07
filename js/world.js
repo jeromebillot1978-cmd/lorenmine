@@ -133,6 +133,27 @@
                 this.n += 4;
             }
         }
+        // 3.3 : boîte quelconque dans le bloc (porte, escalier, lit), texture recadrée
+        box(x, y, z, b, def) {
+            for (const f of FACES) {
+                const rect = LM.tex.uv(tileFor(def, f.tile));
+                const c0 = f.c[0];
+                let au = 0, av = 0;
+                for (let k = 0; k < 3; k++) { if (f.c[1][k] !== c0[k]) au = k; if (f.c[3][k] !== c0[k]) av = k; }
+                const base = this.n;
+                for (let i = 0; i < 4; i++) {
+                    const c = f.c[i];
+                    const p = [0, 1, 2].map(k => c[k] ? b[k + 3] : b[k]);
+                    this.pos.push(x + p[0], y + p[1], z + p[2]);
+                    this.nor.push(f.n[0], f.n[1], f.n[2]);
+                    this.col.push(f.shade, f.shade, f.shade);
+                    const u = c0[au] ? 1 - p[au] : p[au], v = c0[av] ? 1 - p[av] : p[av];
+                    this.uv.push(rect[0] + u * (rect[2] - rect[0]), rect[1] + v * (rect[3] - rect[1]));
+                }
+                this.ind.push(base, base + 1, base + 2, base, base + 2, base + 3);
+                this.n += 4;
+            }
+        }
         geometry() {
             if (this.n === 0) return null;
             const g = new THREE.BufferGeometry();
@@ -816,6 +837,10 @@
                         if (!id) continue;
                         const def = B[id];
                         const r = def.render;
+                        if (r === 'shape') {       // 3.3 : porte, escalier, lit
+                            for (const b of LM.blockShape(def)) builders.cutout.box(lx, y, lz, b, def);
+                            continue;
+                        }
                         if (r === 'torch') {
                             ch.torches.push([bx + lx, y, bz + lz]);
                             builders.torch.cross(lx, y, lz, LM.tex.uv('torch'));

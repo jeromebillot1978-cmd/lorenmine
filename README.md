@@ -35,6 +35,12 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
   Progression dans la sauvegarde (`stats.tutorial`) ; les joueurs existants ne le voient pas.
 - **Coffre quotidien** pour les joueurs qui reviennent, qui grossit avec la **série de jours consécutifs** (affichée dans le menu pause).
 
+## Nouveautés 3.3 — maison et faim
+- Nouveaux blocs : fenêtre, porte (2 blocs de haut, clic droit pour ouvrir/fermer, s'oriente selon le regard ; fermée, les monstres ne passent pas), escalier (4 sens), lit (clic droit : point de réapparition ; la nuit, passe au matin et soigne, sauf monstre à moins de 10 blocs).
+- Établi : porte (6 planches), 4 escaliers (6 planches), 2 fenêtres (1 verre + 1 planche), lit (3 planches + 3 laines). Boutique : pain, porte, escaliers, fenêtres, lit. Monde plat : les 4 nouveaux blocs dans le kit.
+- Barre de faim (Survie) : -1 point toutes les 45 s (barre pleine ≈ 15 min). Sous 6 : plus de régénération. À 0 : -1 PV toutes les 10 s, jamais en dessous de 1 PV.
+- Nourriture (touche G / bouton repas) : baies (+2, 15 % de chance en cassant des feuilles), pomme (+4), pain (+6, boutique), viande cuite (+8), ragoût (+10, four : viande crue + pomme + 2 baies).
+
 ## Nouveautés 3.2 — plus de pubs (au choix du joueur) et pauses
 - Roue de la chance (bouton roue en haut à droite) : 1 tour gratuit par jour, puis 3 tours avec pub (`wheel_spin`). Gains : pièces, charbon, fer, or, coffre rare, jackpot (selon la progression).
 - Coffre doré au camp toutes les 5 min de jeu, près du comptoir : s'ouvre avec une pub (`golden_chest`).

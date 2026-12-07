@@ -5,7 +5,7 @@
 'use strict';
 window.LM = window.LM || {};
 
-LM.VERSION = '3.2.0';
+LM.VERSION = '3.3.0';
 
 LM.CFG = {
     CHUNK: 16,
@@ -24,6 +24,9 @@ LM.CFG = {
     DAY_LENGTH: 360,         // cycle complet en secondes (6 min : ~3,5 min de jour, ~2,4 min de nuit)
     NIGHT_START: 0.8,        // fraction du cycle où la nuit commence
     NIGHT_END: 0.2,
+    HUNGER_MAX: 20,          // 3.3 : barre de faim
+    HUNGER_SECS: 45,         // s de jeu pour perdre 1 point de faim (barre pleine ≈ 15 min)
+    STARVE_SECS: 10,         // à 0 : -1 PV toutes les 10 s, sans jamais tuer (minimum 1 PV)
     START_TIME: 0.24,        // matinée ; la toute première journée passe moins vite (FIRST_DAY_RATE) : environ 5 minutes avant la première nuit
     FIRST_DAY_RATE: 0.6,
     COMBO_WINDOW: 4,         // s entre deux minerais pour enchaîner un combo
@@ -89,12 +92,49 @@ LM.BLOCKS = [
     { key: 'toxic_rock',    hard: 1.8, tier: 1, drop: 'rock', render: 'opaque', tex: { all: 'toxic_rock' } },      // signale une poche de gaz
     // 2.8 — cache d'un objet caché (sous un cairn de pierres moussues)
     { key: 'relic',         hard: 1.4, tier: 0, render: 'opaque', tex: { all: 'relic' } },
+    // 3.3 — maison : fenêtre, porte (2 blocs de haut, ouverte/fermée, 2 sens), escalier (4 sens), lit
+    { key: 'window',        hard: 0.5, tier: 0, render: 'glass', tex: { all: 'window' } },
+    { key: 'door',          hard: 1.0, tier: 0, render: 'shape', door: 'ns', drop: 'door', tex: { all: 'door_bottom' } },
+    { key: 'door_top',      hard: 1.0, tier: 0, render: 'shape', door: 'ns', top: true, drop: null, tex: { all: 'door_top' } },
+    { key: 'door_ew',       hard: 1.0, tier: 0, render: 'shape', door: 'ew', drop: 'door', tex: { all: 'door_bottom' } },
+    { key: 'door_ew_top',   hard: 1.0, tier: 0, render: 'shape', door: 'ew', top: true, drop: null, tex: { all: 'door_top' } },
+    { key: 'door_o',        hard: 1.0, tier: 0, render: 'shape', door: 'ns', open: true, passable: true, drop: 'door', tex: { all: 'door_bottom' } },
+    { key: 'door_o_top',    hard: 1.0, tier: 0, render: 'shape', door: 'ns', open: true, top: true, passable: true, drop: null, tex: { all: 'door_top' } },
+    { key: 'door_ew_o',     hard: 1.0, tier: 0, render: 'shape', door: 'ew', open: true, passable: true, drop: 'door', tex: { all: 'door_bottom' } },
+    { key: 'door_ew_o_top', hard: 1.0, tier: 0, render: 'shape', door: 'ew', open: true, top: true, passable: true, drop: null, tex: { all: 'door_top' } },
+    { key: 'stairs',        hard: 1.0, tier: 0, render: 'shape', stairs: 'n', drop: 'stairs', tex: { all: 'planks' } },
+    { key: 'stairs_e',      hard: 1.0, tier: 0, render: 'shape', stairs: 'e', drop: 'stairs', tex: { all: 'planks' } },
+    { key: 'stairs_s',      hard: 1.0, tier: 0, render: 'shape', stairs: 's', drop: 'stairs', tex: { all: 'planks' } },
+    { key: 'stairs_w',      hard: 1.0, tier: 0, render: 'shape', stairs: 'w', drop: 'stairs', tex: { all: 'planks' } },
+    { key: 'bed',           hard: 0.6, tier: 0, render: 'shape', bed: true, tex: { top: 'bed_top', side: 'bed_side', bottom: 'planks' } },
+];
+// 3.3 — formes des blocs non cubiques (boîtes [x0, y0, z0, x1, y1, z1] dans le bloc)
+LM.blockShape = function (def) {
+    const t = 0.18;
+    if (def.door) {
+        if (def.door === 'ns') return def.open ? [[0, 0, 0, t, 1, 1]] : [[0, 0, 0.5 - t / 2, 1, 1, 0.5 + t / 2]];
+        return def.open ? [[0, 0, 0, 1, 1, t]] : [[0.5 - t / 2, 0, 0, 0.5 + t / 2, 1, 1]];
+    }
+    if (def.stairs) {
+        const top = { n: [0, 0.5, 0, 1, 1, 0.5], s: [0, 0.5, 0.5, 1, 1, 1], e: [0.5, 0.5, 0, 1, 1, 1], w: [0, 0.5, 0, 0.5, 1, 1] }[def.stairs];
+        return [[0, 0, 0, 1, 0.5, 1], top];
+    }
+    if (def.bed) return [[0, 0, 0, 1, 0.56, 1]];
+    return [[0, 0, 0, 1, 1, 1]];
+};
+// 3.3 — nourriture : faim rendue et PV soignés (on mange d'abord le moins nourrissant)
+LM.FOODS = [
+    { key: 'berries', hunger: 2, hp: 0 },
+    { key: 'apple', hunger: 4, hp: 1 },
+    { key: 'bread', hunger: 6, hp: 1 },
+    { key: 'cooked_meat', hunger: 8, hp: 2 },
+    { key: 'stew', hunger: 10, hp: 4 },
 ];
 LM.BLOCK_ID = {};
 LM.BLOCKS.forEach((b, i) => { if (b) { b.id = i; LM.BLOCK_ID[b.key] = i; } });
 
 // Les 12 blocs d'origine du jeu (ordre de la barre d'objets en mode Creative)
-LM.CREATIVE_BLOCKS = ['dirt', 'grass', 'stone', 'rock', 'sand', 'snow', 'oak_wood', 'planks', 'glass', 'leaves', 'torch', 'bricks'];
+LM.CREATIVE_BLOCKS = ['dirt', 'grass', 'stone', 'rock', 'sand', 'snow', 'oak_wood', 'planks', 'glass', 'leaves', 'torch', 'bricks', 'window', 'door', 'stairs', 'bed'];
 // 2.3 — Mode Créatif : blocs supplémentaires débloqués toutes les 2 minutes de construction
 // (Réclamer = 1 bloc, pub récompensée = 2 blocs). Débloqués pour toujours (sauvegarde créative).
 LM.CREATIVE_UNLOCKS = ['mossy_bricks', 'apple_leaves', 'basalt', 'crystal_block', 'obsidian', 'chest', 'cactus', 'workbench', 'furnace',
@@ -103,7 +143,7 @@ LM.CREATIVE_UNLOCK_EVERY = 120;
 // 3.0 — Monde plat (remplace le Créatif) : terrain plat, blocs en quantité limitée.
 // Casser un bloc le rend ; les pubs récompensées (jamais imposées) donnent des blocs en plus.
 LM.FLAT_H = 4;                                   // herbe à Y 4, terre dessous, socle à Y 0
-LM.FLAT_KIT = { dirt: 64, grass: 32, planks: 64, stone: 64, oak_wood: 32, glass: 16, torch: 16, sand: 32, bricks: 24, leaves: 16, rock: 16, snow: 16 };
+LM.FLAT_KIT = { dirt: 64, grass: 32, planks: 64, stone: 64, oak_wood: 32, glass: 16, torch: 16, sand: 32, bricks: 24, leaves: 16, rock: 16, snow: 16, window: 16, door: 4, stairs: 16, bed: 2 };
 LM.FLAT_PACK = 64;                               // pub sur un bloc : +64
 LM.FLAT_KIT_AD = 32;                             // pub « kit complet » : +32 de chaque bloc de base
 LM.FLAT_CRATE = 16;                              // caisse toutes les 2 min : +16 de 3 blocs (×2 avec la pub)
@@ -253,6 +293,12 @@ LM.RECIPES = [
     { id: 'glass',        station: 'furnace', out: 'glass',  qty: 2, inputs: { sand: 2 } },
     { id: 'bricks',       station: 'furnace', out: 'bricks', qty: 2, inputs: { rock: 2 } },
     { id: 'cooked_meat',  station: 'furnace', mat: 'cooked_meat', qty: 2, inputs: { raw_meat: 1, coal: 1 } },
+    // 3.3 — maison et nourriture
+    { id: 'door',         station: 'bench',   out: 'door',   qty: 1, inputs: { planks: 6 } },
+    { id: 'stairs',       station: 'bench',   out: 'stairs', qty: 4, inputs: { planks: 6 } },
+    { id: 'window',       station: 'bench',   out: 'window', qty: 2, inputs: { glass: 1, planks: 1 } },
+    { id: 'bed',          station: 'bench',   out: 'bed',    qty: 1, inputs: { planks: 3, wool: 3 } },
+    { id: 'stew',         station: 'furnace', out: 'stew',   qty: 1, inputs: { raw_meat: 1, apple: 1, berries: 2 } },
 ];
 
 // Butin d'un coffre (Phase 2) : deux tirages pondérés par coffre
@@ -330,6 +376,11 @@ LM.SHOP_GOODS = [
     { id: 'planks',  item: 'planks', qty: 16, price: 8 },
     { id: 'glass',   item: 'glass',  qty: 8,  price: 10 },
     { id: 'bricks',  item: 'bricks', qty: 16, price: 12 },
+    { id: 'bread',   item: 'bread',  qty: 4,  price: 10 },     // 3.3
+    { id: 'door',    item: 'door',   qty: 1,  price: 12 },
+    { id: 'stairs',  item: 'stairs', qty: 8,  price: 12 },
+    { id: 'window',  item: 'window', qty: 4,  price: 10 },
+    { id: 'bed',     item: 'bed',    qty: 1,  price: 30 },
 ];
 
 // ------------------------------------------------------------

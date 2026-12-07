@@ -55,7 +55,8 @@ LM.player = {
     _solid(x, y, z) {
         const id = LM.world.get(x, y, z);
         if (!id) return false;
-        return LM.BLOCKS[id].render !== 'torch';   // on passe à travers les torches
+        const d = LM.BLOCKS[id];
+        return d.render !== 'torch' && !d.passable;   // on passe à travers les torches et les portes ouvertes
     },
 
     // Avance la simulation. input = { mx, mz (déplacement -1..1), jump, down }

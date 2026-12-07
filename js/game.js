@@ -217,6 +217,7 @@ LM.game = {
         this.coins = 0;
         this.healthLevel = 0;
         this.health = LM.CFG.START_HEALTH;
+        this.hunger = LM.CFG.HUNGER_MAX; this._starveT = 0;      // 3.3 : barre de faim
         this.backpack = 0;
         this.pickaxe = 0;
         this.inv = {};
@@ -270,6 +271,7 @@ LM.game = {
             const max = this.maxHealth();
             this.health = num(d.health, max);
             if (this.health <= 0 || this.health > max) this.health = max;     // plus de partie à 0 PV
+            this.hunger = Math.max(0, Math.min(LM.CFG.HUNGER_MAX, num(d.hunger, LM.CFG.HUNGER_MAX)));   // 3.3
         } else {
             // 2.3 : blocs débloqués en Créatif (clé absente des anciennes sauvegardes → aucun)
             this.creativeUnlocks = Array.isArray(d.creativeUnlocks) ? d.creativeUnlocks.filter(k => LM.CREATIVE_UNLOCKS.includes(k)) : [];
@@ -287,6 +289,12 @@ LM.game = {
 
     _spawnPoint() {
         const P = LM.player;
+        const b = this.mode === 'survival' && this.stats && this.stats.bed;
+        if (b && LM.world.get(b[0], b[1], b[2]) === LM.BLOCK_ID.bed) {      // 3.3 : on se réveille à son lit
+            LM.world.loadAround(b[0], b[2], 1);
+            P.pos.set(b[0] + 0.5, b[1] + 1, b[2] + 0.5);
+            return;
+        }
         if (this.mode === 'survival' && LM.world.base) {
             P.pos.set(0.5, LM.world.base.floor + 1, 2.5);
             P.yaw = 0; P.pitch = -0.18;
@@ -300,7 +308,7 @@ LM.game = {
         const base = { v: 1, pos: [P.pos.x, P.pos.y, P.pos.z], yaw: P.yaw, pitch: P.pitch, dayTime: this.dayTime, cycleAuto: this.cycleAuto, weather: this.weather, selected: this.selected, weapon: this.weapon };
         if (this.mode === 'creative') return Object.assign(base, { flying: P.flying, creativeUnlocks: this.creativeUnlocks || [], inv: this.inv });
         return Object.assign(base, {
-            coins: this.coins, health: this.dead ? this.maxHealth() : this.health, healthLevel: this.healthLevel,
+            coins: this.coins, health: this.dead ? this.maxHealth() : this.health, healthLevel: this.healthLevel, hunger: Math.round((this.hunger ?? 20) * 10) / 10,
             backpack: this.backpack, pickaxe: this.pickaxe, inv: this.inv, mats: this.mats, armor: this.armor, weapons: this.weapons, ammo: this.ammo,
             quest: { i: this.questIndex, p: this.questProgress }, stats: Object.assign(this.stats, { lastSeen: Date.now() }), nightCount: this.nightCount,
         }, LM.camp.serialize(this));
@@ -725,13 +733,19 @@ LM.game = {
 
     _break(hit, def) {
         if (!LM.world.set(hit.x, hit.y, hit.z, 0)) return;
+        if (def.door) {      // 3.3 : la porte entière disparaît
+            const oy = def.top ? hit.y - 1 : hit.y + 1, o = LM.world.get(hit.x, oy, hit.z);
+            if (o && LM.BLOCKS[o].door) LM.world.set(hit.x, oy, hit.z, 0);
+            if (def.top) def = LM.BLOCKS[LM.BLOCK_ID.door];      // le haut rend la porte comme le bas
+        }
         if (def.key === 'lava' && this.mode === 'survival') { this.hurt(4, 'lava'); LM.ui.toast(LM.t('msg.lavaBurn'), 'warn'); }
         this._worldDirty = true;
         this._particles(hit.id);
         if (def.light) this._lightsT = 0;
         if (this.mode === 'creative') {      // 3.0 : le bloc cassé revient dans le sac
             LM.audio.play('break');
-            if (def.render !== 'liquid' && LM.BLOCK_ID[def.key]) this.addItem(def.key, 1);
+            const back = def.door || def.stairs ? def.drop : def.key;
+            if (back && LM.BLOCK_ID[back]) this.addItem(back, 1);
             return;
         }
         this.stats.mined++;
@@ -741,6 +755,7 @@ LM.game = {
             LM.platform.submitScore(LM.LEADERBOARDS.depth, this.stats.maxDepth);
         }
         const drop = def.drop === undefined ? def.key : def.drop;
+        if (def.key === 'leaves' && Math.random() < 0.15) { this.addItem('berries', 1); LM.ui.toast(LM.t('msg.berries'), 'gold'); }   // 3.3
         if (def.ore) {
             this.stats.ores++;
             if (this.stats.life) this.stats.life.ores++;
@@ -828,17 +843,43 @@ LM.game = {
     },
 
     // Manger de la viande cuite (touche G) : +4 PV
+    // 3.3 : manger remplit la barre de faim (et soigne un peu). On mange d'abord le moins nourrissant ;
+    // barre pleine mais PV bas : on mange ce qui soigne.
+    foodCount() { return LM.FOODS.reduce((a, f) => a + this._stock(f.key), 0); },
     eat() {
         if (this.mode !== 'survival' || this.dead || this.paused) return;
-        const apples = this._stock('apple');
-        if (!apples && !this.mats.cooked_meat) { LM.audio.play('deny'); LM.ui.toast(LM.t('msg.noFood'), 'warn'); return; }
-        if (this.health >= this.maxHealth()) { LM.ui.toast(LM.t('msg.fullHealth'), 'warn'); return; }
-        // Les pommes d'abord (+2 PV), puis la viande cuite (+4 PV)
-        if (apples) { this._take('apple', 1); this.health = Math.min(this.maxHealth(), this.health + 2); }
-        else { this._take('cooked_meat', 1); this.health = Math.min(this.maxHealth(), this.health + 4); }
+        const have = LM.FOODS.filter(f => this._stock(f.key) > 0);
+        if (!have.length) { LM.audio.play('deny'); LM.ui.toast(LM.t('msg.noFood'), 'warn'); return; }
+        const H = LM.CFG.HUNGER_MAX, hungry = this.hunger < H - 0.5, hurt = this.health < this.maxHealth();
+        let f = null;
+        if (hungry) f = have[0];
+        else if (hurt) f = have.find(x => x.hp > 0);
+        if (!f) { LM.ui.toast(LM.t('msg.fullFood'), 'warn'); return; }
+        this._take(f.key, 1);
+        this.hunger = Math.min(H, this.hunger + f.hunger);
+        this.health = Math.min(this.maxHealth(), this.health + f.hp);
         LM.audio.play('pickup');
+        LM.ui.toast(LM.t('msg.ate', { food: LM.t('item.' + f.key), n: f.hunger }), 'gold');
+        this._hungerWarned = false;
         this._refreshHud();
         this._saveSoon();
+    },
+    // Faim : baisse avec le temps de jeu ; à 0, on perd 1 PV toutes les 10 s sans jamais mourir
+    _hungerTick(dt) {
+        const C = LM.CFG, before = this.hunger;
+        this.hunger = Math.max(0, this.hunger - dt / C.HUNGER_SECS);
+        if (before > 6 && this.hunger <= 6) LM.ui.toast(LM.t('hunger.low'), 'warn');
+        if (this.hunger <= 0) {
+            this._starveT = (this._starveT || 0) + dt;
+            if (this._starveT >= C.STARVE_SECS) {
+                this._starveT = 0;
+                if (this.health > 1) { this.health -= 1; LM.ui.flashDamage && LM.ui.flashDamage(); }
+                if (!this._hungerWarned) { this._hungerWarned = true; LM.ui.toast(LM.t('hunger.starving'), 'warn'); }
+                this._refreshHud();
+            }
+        } else this._starveT = 0;
+        this._hungerHudT = (this._hungerHudT || 0) + dt;
+        if (this._hungerHudT > 1) { this._hungerHudT = 0; LM.ui.updateHunger(this.hunger); }
     },
 
     _stock(k) { return LM.MATS.includes(k) ? (this.mats[k] || 0) : (this.inv[k] || 0); },
@@ -906,8 +947,39 @@ LM.game = {
         if (hit && LM.BLOCKS[hit.id].key === 'trader') { this.tryOpenShop(true); return; }
         if (hit && LM.BLOCKS[hit.id].key === 'chest') { this.openChest(hit); return; }
         if (hit && this.mode === 'survival' && (LM.BLOCKS[hit.id].key === 'workbench' || LM.BLOCKS[hit.id].key === 'furnace')) { LM.ui.openStation(LM.BLOCKS[hit.id].key); return; }
+        if (hit && LM.BLOCKS[hit.id].door) { this.toggleDoor(hit); return; }      // 3.3
+        if (hit && LM.BLOCKS[hit.id].bed) { this.sleep(hit); return; }
         if (!this.selected) { this._msg('noplace', LM.t(this.mode === 'creative' ? 'flat.empty' : 'msg.nothingToPlace'), 'warn', 3); return; }
         this.placeBlock(this.selected);
+    },
+
+    // 3.3 — ouvrir / fermer une porte (les deux moitiés)
+    toggleDoor(hit) {
+        const def = LM.BLOCKS[hit.id], by = def.top ? hit.y - 1 : hit.y;
+        const bottom = LM.BLOCKS[LM.world.get(hit.x, by, hit.z)];
+        if (!bottom || !bottom.door) return;
+        const name = 'door' + (bottom.door === 'ew' ? '_ew' : '') + (bottom.open ? '' : '_o');
+        if (bottom.open && (LM.player.overlapsBlock(hit.x, by, hit.z) || LM.player.overlapsBlock(hit.x, by + 1, hit.z))) { this._msg('door', LM.t('door.blocked'), 'warn', 2); return; }
+        LM.world.set(hit.x, by, hit.z, LM.BLOCK_ID[name]);
+        LM.world.set(hit.x, by + 1, hit.z, LM.BLOCK_ID[name + '_top']);
+        this._worldDirty = true;
+        LM.audio.play('click');
+    },
+    // 3.3 — dormir : enregistre le point de réapparition ; la nuit, passe au matin (sans monstre proche)
+    sleep(hit) {
+        if (this.mode !== 'survival' || this.dead) return;
+        this.stats.bed = [hit.x, hit.y, hit.z];
+        if (!this.isNight()) { LM.ui.toast(LM.t('bed.spawnSet'), 'gold'); this._saveSoon(); return; }
+        const P = LM.player.pos;
+        if (LM.entities.monsters.some(m => !m.dead && Math.hypot(m.group.position.x - P.x, m.group.position.z - P.z) < 10)) { LM.ui.toast(LM.t('bed.monsters'), 'warn'); return; }
+        this.setTime(LM.CFG.NIGHT_END + 0.02);
+        this.health = this.maxHealth();
+        this.hunger = Math.max(0, this.hunger - 3);
+        LM.audio.play('quest');
+        LM.ui.toast(LM.t('bed.slept'), 'gold');
+        LM.platform.track('milestone', { milestone_id: 'slept' });
+        this._refreshHud();
+        this.saveGame();
     },
 
     placeTorch() {
@@ -921,10 +993,18 @@ LM.game = {
         if (!(this.inv[key] > 0)) return false;
         const x = hit.x + hit.nx, y = hit.y + hit.ny, z = hit.z + hit.nz;
         if (LM.world.get(x, y, z) !== 0) return false;
-        const id = LM.BLOCK_ID[key];
+        let id = LM.BLOCK_ID[key];
+        // 3.3 : la porte et l'escalier se tournent selon le regard du joueur
+        const P = LM.player, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), alongZ = Math.abs(fz) >= Math.abs(fx);
+        if (key === 'stairs') id = LM.BLOCK_ID[alongZ ? (fz < 0 ? 'stairs' : 'stairs_s') : (fx > 0 ? 'stairs_e' : 'stairs_w')];
+        if (key === 'door' && !alongZ) id = LM.BLOCK_ID.door_ew;
         if (LM.BLOCKS[id].render !== 'torch' && LM.player.overlapsBlock(x, y, z)) return false;
         if (y < LM.CFG.Y_MIN + 1 || y > LM.CFG.Y_MAX) return false;
-        if (!LM.world.set(x, y, z, id)) return false;
+        if (key === 'door') {     // une porte fait 2 blocs de haut
+            if (y + 1 > LM.CFG.Y_MAX || LM.world.get(x, y + 1, z) !== 0 || LM.player.overlapsBlock(x, y + 1, z)) { this._msg('door', LM.t('door.noRoom'), 'warn', 2); return false; }
+            if (!LM.world.set(x, y, z, id)) return false;
+            LM.world.set(x, y + 1, z, LM.BLOCK_ID[LM.BLOCKS[id].key + '_top']);
+        } else if (!LM.world.set(x, y, z, id)) return false;
         this._worldDirty = true;
         this.removeItem(key, 1);
         LM.audio.play('place');
@@ -1406,6 +1486,7 @@ LM.game = {
             if (LM.danger.event) LM.danger._endEvent(false);
         }
         this.health = this.maxHealth();
+        this.hunger = Math.max(this.hunger || 0, 14);      // 3.3 : on se relève avec de quoi tenir
         this.sinceDamage = 99;
         LM.entities.clear();
         if (this.mode === 'survival') this._spawnPoint();
@@ -1965,6 +2046,7 @@ LM.game = {
         this._renderPlayBonus();
         this._updateBossBar();
         LM.ui.updateHealth(this.health, this.maxHealth());
+        LM.ui.updateHunger(this.mode === 'survival' ? this.hunger : null);
         LM.ui.updatePack(this.packUsed(), this.packCapacity(), this.mode === 'creative');
         LM.ui.updateWeapon(this.weapon, this.ammo, this.mode === 'creative');
         document.querySelector('#tb-action img').src = LM.tex.icon(this.weaponDef().type === 'ranged' ? 'bow' : this.currentPickaxe().key);
@@ -2053,7 +2135,7 @@ LM.game = {
             this.damageCd -= dt;
             // Régénération lente après quelques secondes sans dégâts
             this.sinceDamage += dt;
-            if (this.sinceDamage > LM.CFG.REGEN_DELAY && this.health < this.maxHealth() && !this.dead) {
+            if (this.sinceDamage > LM.CFG.REGEN_DELAY && this.health < this.maxHealth() && !this.dead && !(this.mode === 'survival' && this.hunger < 6)) {
                 this.regenTimer += dt;
                 if (this.regenTimer >= LM.CFG.REGEN_INTERVAL * LM.camp.regenMul()) { this.regenTimer = 0; this.health = Math.min(this.maxHealth(), this.health + 1); this._refreshHud(); }
             } else this.regenTimer = 0;
@@ -2075,7 +2157,7 @@ LM.game = {
             });
             this._updateTime(dt);
             this.stats.playTime += dt;
-            if (this.mode === 'survival' && !this.dead) { if (this.stats.life) this.stats.life.t += dt; LM.danger.update(dt); LM.onboard.update(dt); LM.dog.update(dt); LM.tutorial.update(dt); LM.missions.update(dt); }
+            if (this.mode === 'survival' && !this.dead) { if (this.stats.life) this.stats.life.t += dt; LM.danger.update(dt); LM.onboard.update(dt); LM.dog.update(dt); LM.tutorial.update(dt); LM.missions.update(dt); this._hungerTick(dt); }
             LM.adOffers.update(dt);
             if (this.mode === 'creative') this._creativeReward(dt);
             this._checkPlayBonus(dt);

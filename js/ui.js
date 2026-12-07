@@ -183,6 +183,18 @@ LM.ui = {
         fill.classList.toggle('low', pct <= 30);
         this.$('health-text').textContent = Math.ceil(h);
     },
+    // 3.3 : barre de faim (cachée hors Survie)
+    updateHunger(h) {
+        const el = this.$('hunger');
+        if (!el) return;
+        el.style.display = h === null || h === undefined ? 'none' : '';
+        if (h === null || h === undefined) return;
+        const pct = Math.max(0, h / LM.CFG.HUNGER_MAX) * 100;
+        const fill = this.$('hunger-fill');
+        fill.style.width = pct + '%';
+        fill.classList.toggle('low', h <= 6);
+        this.$('hunger-text').textContent = Math.ceil(h);
+    },
     updatePack(used, cap, creative) {
         this.$('pack').style.display = creative ? 'none' : '';
         if (creative) return;
@@ -555,10 +567,10 @@ LM.ui = {
         const btn = this.$('btn-eat');
         if (!btn) return;
         const g = LM.game;
-        const n = g && g.mode === 'survival' && !g.dead && g.mats ? (g.mats.cooked_meat || 0) + (g.inv.apple || 0) : 0;
+        const n = g && g.mode === 'survival' && !g.dead && g.mats ? g.foodCount() : 0;     // 3.3 : toute la nourriture
         btn.hidden = !n;
         const img = btn.querySelector('img');
-        if (img && !img.getAttribute('src')) img.src = LM.tex.icon('cooked_meat');
+        if (img && !img.getAttribute('src')) img.src = LM.tex.icon('food');
         btn.querySelector('span').textContent = n;
         btn.title = LM.t('ctl.eat');
     },

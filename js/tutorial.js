@@ -96,7 +96,7 @@ LM.tutorial = {
         if (this._food() > s.food0) this.onEvent('food');
         else if (this._food() < s.food0) s.food0 = this._food();     // mangé entre-temps : nouvelle référence
     },
-    _food() { const g = LM.game, m = g.mats || {}; return (m.raw_meat || 0) + (m.cooked_meat || 0) + (g.inv.apple || 0) + (m.apple || 0); },
+    _food() { const g = LM.game, m = g.mats || {}; return (m.raw_meat || 0) + (m.cooked_meat || 0) + (g.inv.apple || 0) + (m.apple || 0) + (g.inv.bread || 0) + (g.inv.berries || 0) + (g.inv.stew || 0); },
 
     // Prix de l'abri pendant le tutoriel : la Maison niveau 1 ne coûte que des pièces
     tweakCost(k, L, c) {
