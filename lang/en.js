@@ -11,7 +11,7 @@ LM_LANG.en = {
     'ui.gotIt': 'Got it!',
     'ui.coins': 'coins',
     'ui.clickToPlay': 'Click to play',
-    'ui.clickToPlaySub': 'Your mouse controls the camera. Press P to pause.',
+    'ui.clickToPlaySub': 'Or press any key. Your mouse controls the camera, P to pause.',
     'loading.tagline': 'Mine deeper.',
     'error.title': 'Your browser can’t run 3D games',
     'error.webgl': 'WebGL is turned off or not supported. Try updating your browser or enabling hardware acceleration.',

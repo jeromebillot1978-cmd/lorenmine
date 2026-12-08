@@ -35,6 +35,11 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
   Progression dans la sauvegarde (`stats.tutorial`) ; les joueurs existants ne le voient pas.
 - **Coffre quotidien** pour les joueurs qui reviennent, qui grossit avec la **série de jours consécutifs** (affichée dans le menu pause).
 
+## Correctif 3.3.3 — le jeu repart tout seul après une pub
+
+- Sur PC, la souris est recapturée automatiquement à la fin d'une pub (plein écran ou récompensée) : plus besoin de cliquer pour reprendre.
+- Si un navigateur refuse la reprise automatique, n'importe quelle touche (sauf Échap) relance le jeu depuis l'écran « Clique pour jouer », dont le texte le précise.
+
 ## Correctif 3.3.2 — sauvegarde transmise tout de suite, pubs plein écran sans délai maison
 - Au lancement (2,5 s), à chaque pause, onglet caché ou page quittée : sauvegarde transmise immédiatement à la plateforme (`bridge.storage.flush()`), avec une clé `lorenmine_session` qui garantit une écriture.
 - Pubs plein écran : plus de délai de 2 min 30 entre deux pubs ni d'attente de 2 min au début (règle 7 du SDK Playgama : la Bridge décide de la fréquence). Le jeu choisit seulement les moments, jamais pendant le tutoriel.

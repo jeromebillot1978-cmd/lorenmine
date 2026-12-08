@@ -11,7 +11,7 @@ LM_LANG.fr = {
     'ui.gotIt': 'Compris !',
     'ui.coins': 'pièces',
     'ui.clickToPlay': 'Clique pour jouer',
-    'ui.clickToPlaySub': 'La souris contrôle la caméra. P pour mettre en pause.',
+    'ui.clickToPlaySub': 'Ou appuie sur une touche. La souris contrôle la caméra, P pour la pause.',
     'loading.tagline': 'Creuse plus profond.',
     'error.title': 'Ton navigateur ne peut pas lancer de jeux 3D',
     'error.webgl': 'WebGL est désactivé ou non pris en charge. Mets ton navigateur à jour ou active l’accélération matérielle.',

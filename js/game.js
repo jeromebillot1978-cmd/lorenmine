@@ -62,10 +62,17 @@ LM.game = {
         this._bindInput();
         this._bindButtons();
         // Pause imposée par la plateforme (pub, onglet caché…) : jeu figé, son coupé, sauvegarde.
-        LM.platform.onAdStart = () => { LM.input.releaseAll(); LM.input.exitLock(); LM.audio.refresh(); this.saveAll(); LM.platform.storage.flush(); };
+        LM.platform.onAdStart = () => {
+            // 3.3.3 : on retient si la souris était capturée pour la reprendre seule après la pub
+            this._relockAfterAd = !this.touchMode && LM.input.pointerLocked;
+            LM.input.releaseAll(); LM.input.exitLock(); LM.audio.refresh(); this.saveAll(); LM.platform.storage.flush();
+        };
         // Fin de pub : le clavier revient au jeu (la fenêtre de pub de la plateforme garde souvent le focus,
         // ce qui laissait la caméra fonctionner mais plus les déplacements), commandes remises à zéro.
-        LM.platform.onAdEnd = () => { LM.input.releaseAll(); this._focusGame(); LM.audio.refresh(); };
+        LM.platform.onAdEnd = () => {
+            LM.input.releaseAll(); this._focusGame(); LM.audio.refresh();
+            this._resumeAfterAd();
+        };
         LM.platform.onAudioChange = () => LM.audio.refresh();
         // Jeu resté figé après une pub (pause jamais levée par la plateforme) : le premier geste le débloque
         ['pointerdown', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, () => LM.platform.clearStalePause(), { capture: true, passive: true }));
@@ -407,7 +414,11 @@ LM.game = {
     // =========================================================
     _bindInput() {
         const I = LM.input;
-        I.on('key', (code) => this._onKey(code));
+        I.on('key', (code) => {
+            // 3.3.3 : écran « Clique pour jouer » affiché, une touche (sauf Échap) suffit à reprendre
+            if (code !== 'Escape' && this.started && this.needClick && !LM.ui.openPanel && !this.dead && !LM.platform.adPlaying) I.requestLock(true);
+            this._onKey(code);
+        });
         I.on('canvasClick', () => { if (!this.touchMode && !LM.ui.openPanel && !this.dead) I.requestLock(true); });
         I.on('unlock', () => {
             // Échap pendant le jeu : menu pause (et non un écran figé)
@@ -1471,6 +1482,19 @@ LM.game = {
     },
 
     // Redonne le focus clavier au jeu (iframe du portail)
+    // 3.3.3 : après une pub, la souris est recapturée sans clic. La capture avait été rendue par le jeu
+    // lui-même (exitPointerLock), ce que les navigateurs acceptent ; si l'un d'eux refuse, la première
+    // touche du clavier relance le jeu (voir _bindInput).
+    _resumeAfterAd() {
+        if (!this._relockAfterAd) return;
+        const tryLock = () => {
+            if (LM.platform.adPlaying || LM.ui.openPanel || this.dead || this.touchMode || LM.input.pointerLocked) return;
+            LM.input.requestLock(false);
+        };
+        tryLock();
+        setTimeout(tryLock, 300);      // l'iframe de pub peut garder le focus quelques instants
+        setTimeout(() => { if (LM.input.pointerLocked || LM.platform.adPlaying) this._relockAfterAd = false; }, 1500);
+    },
     _focusGame() {
         try { window.focus(); } catch (e) {}
         try { this.renderer.domElement.focus({ preventScroll: true }); } catch (e) {}
