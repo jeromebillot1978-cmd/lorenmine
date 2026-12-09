@@ -54,6 +54,12 @@ LM.onboard = {
             if (!this._chestPending()) { this.scene.remove(this._beam); this._beam = null; }
         }
         this._introWolf();
+        // 3.4 : vers 3 min, rappel de ce qui attend le joueur demain (une fois par session)
+        if (!this._done.tomorrow && this._sess >= 180 && !LM.ui.openPanel) {
+            this._done.tomorrow = true;
+            this._title(LM.t('onb.comeBack'), this.tomorrowText(), 'stars');
+            LM.platform.track('come_back_hint', {});
+        }
         // Paliers de session (indépendants des morts)
         for (const m of this.MILESTONES) {
             if (this._done[m.key] || this._sess < m.t) continue;

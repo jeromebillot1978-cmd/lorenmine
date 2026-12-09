@@ -35,6 +35,15 @@ Cette version est destinée à être publiée comme **mise à jour de la page Lo
   Progression dans la sauvegarde (`stats.tutorial`) ; les joueurs existants ne le voient pas.
 - **Coffre quotidien** pour les joueurs qui reviennent, qui grossit avec la **série de jours consécutifs** (affichée dans le menu pause).
 
+## Nouveautés 3.4 — démarrage plus rapide et tutoriel simplifié
+
+D'après les stats du 8 au 9 décembre : 61,6 % de rebond, 41 joueurs ont fini l'étape 1 du tutoriel contre 2 pour l'étape 2, et 2,15 % de rétention au jour 1.
+
+- **Démarrage** : l'étape 1 n'ouvre plus de fenêtre. Un bandeau « Mine 20 blocs » s'affiche et le joueur mine tout de suite (sur mobile, sans aucun clic).
+- **Étape 2** : la fenêtre a un bouton « Construire l'abri (40 pièces) » qui bâtit la Maison du camp directement, sans passer par le Camp. Un bandeau explique ensuite comment poser le coffre.
+- **Moins de clics sur PC** : le bouton « Continuer » d'une fenêtre (ou la touche Entrée) reprend aussi la souris, sans second clic.
+- **Raison de revenir** : vers 3 minutes de jeu, un bandeau « Reviens demain ! » annonce le bonus du lendemain, le coffre gratuit et le tour de roue offert (événement `come_back_hint`).
+
 ## Correctif 3.3.3 — le jeu repart tout seul après une pub
 
 - Sur PC, la souris est recapturée automatiquement à la fin d'une pub (plein écran ou récompensée) : plus besoin de cliquer pour reprendre.

@@ -62,7 +62,12 @@ LM.tutorial = {
         this._renderTracker();
         // Fenêtre de l'étape en cours (petit délai : le monde finit de s'afficher)
         clearTimeout(this._openT);
-        this._openT = setTimeout(() => { if (this.active()) this.openWindow(this.st().step); }, 900);
+        // 3.4 : l'étape 1 ne bloque plus l'écran : un bandeau + le suivi, le joueur mine tout de suite
+        this._openT = setTimeout(() => {
+            if (!this.active()) return;
+            if (this.st().step === 0) LM.onboard._title(LM.t('tuto.s1.title'), LM.t('tuto.s1.banner'));
+            else this.openWindow(this.st().step);
+        }, 900);
     },
 
     // ---------------- Événements du jeu ----------------
@@ -172,8 +177,11 @@ LM.tutorial = {
             html += '<ul class="tt-goals">' + step.goals.map(gl => `<li><span class="tt-box"></span>${LM.t('tuto.goal.' + gl.id, { n: gl.n })}</li>`).join('') + '</ul>';
             const rw = step.reward;
             html += `<div class="tt-reward">${LM.t('tuto.rewardLabel')} <b>+${rw.coins} ${LM.t('ui.coins')}</b>${rw.pick ? ' · ' + LM.t('tuto.rPick') : ''}${rw.chest ? ' · ' + LM.t('tuto.rChest') : ''}${rw.tower ? ' · ' + LM.t('tuto.rOres') : ''}</div>`;
-            el.querySelector('.tt-continue').textContent = LM.t('tuto.continue');
+            // 3.4 : étape 2, la fenêtre construit l'abri en un clic (au lieu d'aller chercher le Camp)
+            this._buildOnClose = what === 1 && !LM.camp.level('house');
+            el.querySelector('.tt-continue').textContent = LM.t(this._buildOnClose ? 'tuto.buildShelter' : 'tuto.continue');
         }
+        if (what === 'end' || typeof what !== 'number') this._buildOnClose = false;
         box.innerHTML = html;
         box.classList.remove('tt-in'); void box.offsetWidth; box.classList.add('tt-in');
         this._winWhat = what;
@@ -182,6 +190,11 @@ LM.tutorial = {
     closeWindow() {
         LM.ui.close();
         LM.game._focusGame && LM.game._focusGame();
+        if (this._buildOnClose) {
+            this._buildOnClose = false;
+            if (this.active() && this.st().step === 1 && !LM.camp.level('house') && !LM.camp.upgrade('house')) LM.game.openCamp();
+            if (this.active() && this.st().step === 1) setTimeout(() => LM.onboard._title(LM.t('tuto.chestTitle'), LM.t(LM.game.touchMode ? 'tuto.chestSubTouch' : 'tuto.chestSub')), 500);
+        }
         // 3.2 : après « mission accomplie », pub plein écran possible (pause naturelle, règles habituelles)
         if (this._winWhat === 'mission' && LM.missions && LM.missions._adAfterWin) { LM.missions._adAfterWin = false; setTimeout(() => LM.game.naturalBreakAd('mission'), 400); }
         // Après la fin : annonce de la quête des étoiles

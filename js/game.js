@@ -437,7 +437,7 @@ LM.game = {
 
     _onKey(code) {
         const ui = LM.ui;
-        if (ui.isOpen('panel-tuto') && (code === 'Enter' || code === 'Space' || code === 'NumpadEnter')) { LM.tutorial.closeWindow(); return; }
+        if (ui.isOpen('panel-tuto') && (code === 'Enter' || code === 'Space' || code === 'NumpadEnter')) { LM.tutorial.closeWindow(); this._lockAfterWindow(); return; }
         if (code === 'Escape') {
             if (ui.isOpen('panel-pause')) this.resume();
             else if (ui.openPanel && !ui.isOpen('screen-death')) ui.close();
@@ -513,7 +513,7 @@ LM.game = {
         });
         $('reward-claim').addEventListener('click', () => LM.rewards.claim(false));
         $('reward-ad').addEventListener('click', () => LM.rewards.claim(true));
-        $('tuto-continue').addEventListener('click', () => LM.tutorial.closeWindow());
+        $('tuto-continue').addEventListener('click', () => { LM.tutorial.closeWindow(); this._lockAfterWindow(); });
     },
 
     // =========================================================
@@ -1485,6 +1485,11 @@ LM.game = {
     // 3.3.3 : après une pub, la souris est recapturée sans clic. La capture avait été rendue par le jeu
     // lui-même (exitPointerLock), ce que les navigateurs acceptent ; si l'un d'eux refuse, la première
     // touche du clavier relance le jeu (voir _bindInput).
+    // 3.4 : fermeture d'une fenêtre par un clic ou une touche → on reprend la souris dans ce même geste
+    _lockAfterWindow() {
+        if (this.touchMode || LM.ui.openPanel || this.dead || LM.input.pointerLocked || LM.input.dragLook) return;
+        LM.input.requestLock(true);
+    },
     _resumeAfterAd() {
         if (!this._relockAfterAd) return;
         const tryLock = () => {
